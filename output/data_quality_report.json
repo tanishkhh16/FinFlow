@@ -1,0 +1,45 @@
+{
+  "generated_at": "2026-03-14 19:00:11",
+  "company": "NovaSaaS Inc.",
+  "files": {
+    "customers": {
+      "status": "clean",
+      "accuracy": "100%",
+      "rows": 32,
+      "issues": []
+    },
+    "revenue": {
+      "status": "issues_found",
+      "accuracy": "85%",
+      "rows": 33,
+      "issues": [
+        "1 unparseable date values dropped",
+        "2 cancelled/blank rows excluded",
+        "Amount column missing"
+      ]
+    },
+    "expenses": {
+      "status": "clean",
+      "accuracy": "100%",
+      "rows": 25,
+      "issues": []
+    },
+    "cash_flow": {
+      "status": "clean",
+      "accuracy": "100%",
+      "rows": 60,
+      "issues": []
+    },
+    "balance_sheet": {
+      "status": "clean",
+      "accuracy": "100%",
+      "rows": 34,
+      "issues": []
+    }
+  },
+  "overall_accuracy": "97%",
+  "total_issues": 3,
+  "summary": [
+    "revenue: 3 issues \u2014 1 unparseable date values dropped, 2 cancelled/blank rows excluded"
+  ]
+}

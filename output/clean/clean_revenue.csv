@@ -1,0 +1,34 @@
+s_no,Month,Client Name,City,Product/Plan,QTY,Rate,Total Revenue,GST 18%,Net Mrr,Status,Received By,Remarks,is_paid,is_partial,is_pending,is_cancelled
+1,2023-04-05,Infosys Limited,Bengaluru,Enterprise,1,185000,185000,33300.0,218300,Paid,Priya,Q1 invoice,True,False,False,False
+2,2023-04-12,Hdfc Bank,Mumbai,Enterprise,1,250000,250000,45000.0,295000,Paid,Rahul,,True,False,False,False
+3,2023-04-13,Reliance Retail,mumbai,Enterprise,1,320000,320000,57600.0,377600,Paid,Priya,advance taken,True,False,False,False
+4,2023-04-22,Bajaj Finance,Pune,Professional,1,85000,85000,15300.0,100300,Paid,Rahul,,True,False,False,False
+5,2023-04-22,Tcs,Chennai,Enterprise,1,185000,"1,85,000",33300.0,218300,Paid,Amit,PO no. TCS2304,True,False,False,False
+6,2023-05-05,Paytm,Noida,Growth,1,55000,55000,9900.0,64900,Paid,Amit,,True,False,False,False
+7,2023-05-12,Icici Bank,Mumbai,Enterprise,1,210000,Rs. 210000,37800.0,247800,Paid,Rahul,,True,False,False,False
+8,2023-05-20,Airtel,Delhi,Enterprise,1,195000,195000,35100.0,230100,Paid,Priya,verbal PO confirmed,True,False,False,False
+9,2023-06-06,Swiggy,Bengaluru,Starter,1,28000,28000,5040.0,33040,Paid,Amit,,True,False,False,False
+10,2023-06-15,Nykaa,Mumbai,Growth,1,42000,42000,7560.0,49560,Pending,Rahul,invoice not sent yet,False,False,True,False
+11,2023-06-22,Tata Motors,Pune,Enterprise,1,175000,175000,31500.0,206500,Paid,Priya,PO attached,True,False,False,False
+12,2023-07-01,Byju'S,Bengaluru,Professional,1,65000,65000,11700.0,76700,Paid,Amit,,True,False,False,False
+13,2023-07-07,Ola Electric,Bengaluru,Starter,1,32000,32000,5760.0,37760,Paid,Rahul,,True,False,False,False
+14,2023-07-15,Hcl Technologies,Noida,Enterprise,1,195000,195000,35100.0,230100,Paid,Priya,,True,False,False,False
+15,2023-08-02,Wipro,Hyderabad,Enterprise,1,185000,185000,33300.0,218300,Partially Paid,Amit,50% received - balance due,False,True,False,False
+16,2023-08-12,Mahindra & Mahindra,Pune,Professional,1,85000,85000,15300.0,100300,Paid,Rahul,,True,False,False,False
+17,2023-09-01,Zepto,Mumbai,Starter,1,28000,28000,5040.0,33040,Paid,Priya,,True,False,False,False
+18,2023-09-05,Phonepe,Bengaluru,Growth,1,42000,42000,7560.0,49560,Paid,Amit,annual deal,True,False,False,False
+19,2023-09-19,Hdfc Bank,Mumbai,Enterprise,1,250000,250000,45000.0,295000,Paid,Rahul,renewal - Q2,True,False,False,False
+20,2023-10-03,Meesho,Bengaluru,Growth,1,42000,"42,000",7560.0,49560,Paid,Priya,,True,False,False,False
+21,2023-10-10,Indigo Airlines,Gurgaon,Professional,1,85000,85000,15300.0,100300,Pending,Amit,approval pending,False,False,True,False
+22,2023-10-25,Dream11,Mumbai,Enterprise,1,195000,195000,35100.0,230100,Paid,Rahul,,True,False,False,False
+23,2023-11-08,Razorpay,Bengaluru,Growth,1,55000,55000,9900.0,64900,Paid,Priya,,True,False,False,False
+24,2023-11-15,Policybazaar,Gurgaon,Professional,1,75000,75000,13500.0,88500,Paid,Amit,,True,False,False,False
+25,2023-11-20,Groww,Bengaluru,Starter,1,28000,28000,0.0,28000,Paid,Rahul,GST not charged - verify,True,False,False,False
+26,2023-12-01,Lenskart,Delhi,Growth,1,42000,42000,7560.0,49560,Paid,Priya,,True,False,False,False
+27,2023-12-20,Upstox,Bengaluru,Starter,1,28000,28000,5040.0,33040,Paid,Amit,,True,False,False,False
+28,2024-01-05,Cars24,Gurgaon,Professional,1,85000,85000,15300.0,100300,Paid,Rahul,,True,False,False,False
+29,2024-01-18,Sharechat,Bengaluru,Growth,1,42000,42000,7560.0,49560,Paid,Priya,,True,False,False,False
+30,2024-02-02,Myntra,Bengaluru,Professional,1,85000,85000,15300.0,100300,Paid,Amit,,True,False,False,False
+31,2024-02-14,Bigbasket,Bengaluru,Growth,1,55000,55000,9900.0,64900,Paid,Rahul,,True,False,False,False
+32,2024-03-01,Dunzo,Bengaluru,Starter,,28000,28000,5040.0,33040,Paid,Priya,qty blank,True,False,False,False
+33,2024-03-15,Infosys Limited,Bengaluru,Enterprise,1,195000,195000,35100.0,230100,Paid,Amit,Q4 renewal - same client C001,True,False,False,False

@@ -1,0 +1,33 @@
+Customer_id,Customer_name,City,Plan,Status,Signup_date,Churn_date,Mrr,CAC (INR),Country,NPS Score,Owner
+C001,Infosys Limited,Bengaluru,Enterprise,Active,05-04-2023,,185000,45000,India,72,Rahul
+C002,HDFC Bank,Mumbai,enterprise,Active,"April 12, 2023",,250000,52000,IN,85,Priya
+C003,Reliance Retail,Mumbai,Enterprise,Active,13/04/2023,,320000,68000,india,78,Amit
+C004,TCS,Chennai,Enterprise,Active,22-04-2023,,185000,45000,India,,Rahul
+C005,Bajaj Finance,Pune,Pro,Active,22-04-23,,85000,28000,India,65,Priya
+C006,Zomato,Gurgaon,Professional,Churned,03-05-2023,15-08-2023,75000,22000,India,42,Amit
+C007,Paytm,Noida,Pro,Active,05/05/2023,,55000,18000,India,58,Rahul
+C008,ICICI Bank,Mumbai,Pro,Active,12-May-23,,210000,48000,IN,80,Priya
+C009,Airtel,Delhi,Growth,Active,20-05-2023,,195000,42000,India,75,Amit
+C010,Swiggy,Bengaluru,growth,Active,"Jun 6, 2023",,28000,12000,India,55,Rahul
+C011,Nykaa,Mumbai,Growth,Churned,15-06-2023,20-11-2023,42000,15000,India,38,Priya
+C012,Tata Motors,Pune,Grwth,Active,22/06/2023,,175000,40000,India,82,Amit
+C013,Byju's,Bengaluru,Starter,Churned,"Jul 1, 2023",01-01-2024,65000,20000,India,30,Rahul
+C014,Ola Electric,Bengaluru,starter,Active,07-07-2023,,32000,10000,India,60,Priya
+C015,HCL Technologies,Noida,Starter,Active,15-07-23,,195000,42000,India,77,Amit
+C016,Wipro,Hyderabad,STARTER,Active,"Aug 2, 2023",,185000,40000,India,70,Rahul
+C017,Mahindra & Mahindra,Pune,Enterprise,Active,12/08/2023,,85000,28000,India,68,Priya
+C018,Zepto,Mumbai,Enterprise,Churned,01-09-2023,15-01-2024,28000,10000,IN,45,Amit
+C019,PhonePe,Bengaluru,enterprise,Active,"Sep 5, 2023",,42000,15000,India,72,Rahul
+C020,Meesho,Bengaluru,Enterprise,Active,Oct-23,,42000,15000,India,65,Priya
+C021,Indigo Airlines,Gurgaon,Pro,Active,10-10-2023,,85000,28000,India,,Amit
+C022,Dream11,Mumbai,Growth,Active,25/10/2023,,195000,42000,India,80,Rahul
+C023,Razorpay,Bengaluru,Enterprise,Active,"Nov 8, 2023",,55000,18000,India,74,Priya
+C024,PolicyBazaar,Gurgaon,Growth,Active,15-11-2023,,75000,22000,India,69,Amit
+C025,Groww,Bengaluru,Pro,Churned,20-11-2023,28-02-2024,28000,10000,India,40,Rahul
+C026,Lenskart,Delhi,Growth,Active,"Dec 1, 2023",,42000,15000,India,71,Priya
+C027,Upstox,Bengaluru,Starter,Active,20-12-2023,,28000,10000,India,62,Amit
+C028,Cars24,Gurgaon,Pro,Active,"Jan 5, 2024",,85000,28000,India,76,Rahul
+C029,ShareChat,Bengaluru,Growth,Active,18/01/2024,,42000,15000,India,67,Priya
+C030,Myntra,Bengaluru,Pro,Active,"Feb 2, 2024",,85000,28000,India,73,Amit
+C031,BigBasket,Bengaluru,Growth,Active,14-02-2024,,55000,18000,India,70,Rahul
+C032,Dunzo,Bengaluru,Starter,Churned,01-03-2024,31-03-2024,28000,10000,India,25,Priya

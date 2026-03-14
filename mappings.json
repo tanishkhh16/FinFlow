@@ -1,0 +1,50 @@
+{
+  "default": {
+    "customers": {
+      "column_mapping": {
+        "Cust ID": "Customer_id",
+        "Customer Name": "Customer_name",
+        "City": "City",
+        "Plan": "Plan",
+        "Status": "Status",
+        "Signup Date": "Signup_date",
+        "Churn Date": "Churn_date",
+        "MRR (INR)": "Mrr",
+        "CAC (INR)": "CAC (INR)",
+        "Country": "Country",
+        "NPS Score": "NPS Score",
+        "Account Manager": "Owner"
+      },
+      "source_file": "customers.xlsx",
+      "last_updated": "2026-03-14 19:00"
+    },
+    "revenue": {
+      "column_mapping": {
+        "S.No": "S.No",
+        "Date": "Month",
+        "Client Name": "Client Name",
+        "City": "City",
+        "Product/Plan": "Product/Plan",
+        "Qty": "QTY",
+        "Rate": "Rate",
+        "Amount": "Total Revenue",
+        "GST 18%": "GST 18%",
+        "Total": "Net Mrr",
+        "Status": "Status",
+        "Received By": "Received By",
+        "Remarks": "Remarks"
+      },
+      "source_file": "revenue.xlsx",
+      "last_updated": "2026-03-14 19:00"
+    },
+    "balance_sheet": {
+      "column_mapping": {
+        "Particulars": "category",
+        "Dr": "amount",
+        "Cr": "amount"
+      },
+      "source_file": "balance.xlsx",
+      "last_updated": "2026-03-14 19:00"
+    }
+  }
+}

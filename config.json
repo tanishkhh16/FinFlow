@@ -1,0 +1,174 @@
+{
+  "company_name": "NovaSaaS Inc.",
+  "analysis_date": "2024-06-30",
+  "currency": "USD",
+  "gross_margin_pct": 70,
+  "fiscal_year_start": "January",
+
+  "files": {
+    "customers":     ["input/customers.xlsx"],
+    "revenue":       ["input/revenue.xlsx"],
+    "expenses":      ["input/expenses.xlsx"],
+    "cash_flow":     ["input/bank.xlsx"],
+    "balance_sheet": ["input/balance.xlsx"]
+  },
+
+  "column_mapping": {
+    "customers": {
+      "Customer_id":   ["customer_id", "cust_id", "id", "client_id", "sr", "s.no", "serial", "#"],
+      "Customer_name": ["customer_name","contact" ,"company", "company_name", "client", "name", "firm", "party name", "account name", "business name"],
+      "Email":         ["email", "email_id", "e-mail", "mail", "email address"],
+      "Phone":         ["phone", "phone_number", "mobile", "contact number", "phoneNumber"],
+      "City":          ["city", "location", "town", "metro", "urban area"],
+      "Plan":          ["plan", "plan_name", "subscription", "package", "tier", "product"],
+      "Status":        ["status", "cust_status", "state", "account_status", "active/churned"],
+      "Signup_date":   ["signup_date", "start_date", "join date", "onboarding date", "contract start", "created date", "activation date"],
+      "Churn_date":    ["churn_date", "end_date", "cancelled date", "contract end", "cancellation date"],
+      "Mrr":           ["mrr", "monthly_recurring_revenue", "monthly revenue", "mrr (inr)", "mrr (usd)", "subscription revenue", "monthly value"],
+      "CAC (INR)":     ["CAC (INR)", "customer_acquisition_cost", "acquisition cost", "cost per customer"],
+      "Country":       ["country", "location", "region", "geography", "country/region"],
+      "Source":        ["source", "lead_source", "acquisition_channel", "marketing_channel", "traffic_source"],
+      "Owner":         ["owner", "account_manager", "sales_rep", "customer_success_manager", "csm", "am", "salesperson"],
+      "Notes":         ["notes", "remarks", "comments", "customer notes", "customer remarks"],
+      "Industry":      ["industry", "sector", "vertical", "business type", "industry vertical"],
+      "NPS Score":    ["healthscore", "customer_health_score", "health score", "cs score", "customer satisfaction", "nps"]
+    },
+
+    "revenue": {
+      "S.No":                 ["S.No", "Sr", "Serial", "#", "customer_id"],
+      "Client Name":          ["Client Name", "Customer Name", "Company", "Company Name", "Client", "Name", "Firm", "Party Name", "Account Name", "Business Name"],
+      "City":                 ["City", "Location", "Town", "Metro", "Urban Area"],
+      "Product/Plan":          ["Product/Plan", "Plan", "Plan Name", "Subscription", "Package", "Tier", "Product"],
+      "QTY":                   ["QT", "Quantity", "Units", "Volume", "Number of Subscriptions"],
+      "Rate":                  ["Rate", "Price", "Unit Price", "MRR per Subscription", "Revenue per Subscription"],
+      "GST 18%":                ["GST 18%", "GST", "Tax", "Sales Tax", "VAT"],
+      "Status":                 ["Status", "Revenue Status", "Payment Status", "Invoice Status", "Recognized/Unrecognized"],
+      "Remarks":                ["Remarks", "Notes", "Comments", "Revenue Notes", "Revenue Remarks"],
+      "Month":                 ["month", "period", "date", "billing month", "reporting month", "month/year"],
+      "New Mrr":               ["new_mrr", "new mrr", "new revenue", "new bookings", "new business", "new subscriptions"],
+      "churned_mrr":           ["churned_mrr", "churned mrr", "lost mrr", "churn mrr", "churned revenue", "cancelled mrr"],
+      "Net Mrr":               ["net_mrr", "net mrr", "net revenue", "ending mrr", "closing mrr", "total mrr"],
+      "Total Revenue":         ["total_revenue", "total revenue", "revenue", "turnover", "net sales", "gross revenue", "sales",
+                                "revenue from services", "revenue from operations", "income from operations",
+                                "amount (inr)", "amount (usd)", "total amount"],
+      "Professional Services": ["professional_services", "professional services", "ps revenue",
+                                "services revenue", "implementation revenue", "one time revenue"],
+      "Received By":            ["received_by", "received by", "collector", "paid by", "payment received by"]
+    },
+
+    "expenses": {
+      "Month":       ["month", "period", "date", "billing month"],
+      "Category":    ["category", "expense_category", "type", "head", "expense head",
+                      "ledger group", "tally group", "account head", "cost head", "gl account"],
+      "Amount":      ["amount", "expense_amount", "cost", "value", "debit", "dr amount",
+                      "amount (inr)", "amount (usd)", "withdrawal (dr)", "spend"],
+      "Vendor":      ["vendor", "supplier", "party", "payee", "paid to", "merchant", "party name"],
+      "Description": ["description", "narration", "details", "particulars", "remarks", "memo", "notes"],
+      "Approved By": ["approved_by", "approved by", "approver", "authorized by", "sanctioned by", "manager"],
+      "Cloud hosting": ["cloud_hosting", "cloud hosting", "aws", "azure", "gcp", "cloud expenses"],
+      "Software Lisenses": ["software_licenses", "software licenses", "saas subscriptions", "software subscriptions", "saas expenses"],
+      "Support Staff": ["support_staff", "support staff", "customer support", "support expenses", "customer success expenses"],
+      "Salary - Sales": ["salary_sales", "salary - sales", "sales salary", "sales commission", "sales expenses"],
+      "Salary- Tech": ["salary_tech", "salary - tech", "tech salary", "development salary", "engineering expenses"],
+      "Salary G&A": ["salary_ga", "salary - g&a", "ga salary", "admin salary", "general expenses"],
+      "Office Rent": ["office_rent", "office rent", "rent", "lease", "office expenses"],
+      "Sales Commission": ["sales_commission", "sales commission", "sales incentives", "sales bonuses", "commission expenses"],
+      "Marketing": ["marketing", "marketing expenses", "advertising", "promotions", "marketing spend"],
+      "Professional Fees": ["professional_fees", "professional fees", "consulting fees", "legal fees", "accounting fees", "audit fees"],
+      "Depreciation": ["depreciation", "depreciation expense", "asset depreciation", "fixed asset depreciation"],
+      "Miscellaneous": ["miscellaneous", "misc expenses", "other expenses", "sundry expenses", "unclassified expenses"],
+      "Implementation Services": ["implementation_services", "implementation", "professional services", "one time expenses", "project expenses"],
+      "Other Direct ": ["other_direct_costs", "other direct", "cost of goods sold", "cogs", "direct expenses"],
+      "Travel & Conveyance": ["travel & conveyance", "travel expenses", "transportation", "business travel", "travel and entertainment"]
+
+    },
+
+    "cash_flow": {
+      "month":                   ["month", "period", "date", "billing month"],
+      "cash_inflow_operations":  ["cash_inflow_operations", "inflow", "deposit (cr)", "credit", "cr amount", "receipts", "collections"],
+      "cash_inflow_investing":   ["cash_inflow_investing", "investing inflow", "investment receipts", "asset sale proceeds"],
+      "cash_outflow_operations": ["cash_outflow_operations", "outflow", "withdrawal (dr)", "debit", "payments", "disbursements"],
+      "cash_outflow_investing":  ["cash_outflow_investing", "investing outflow", "capex", "capital expenditure", "asset purchase"],
+      "net_cash_flow":           ["net_cash_flow", "net cash flow", "net cash", "net flow", "net movement"],
+      "closing_cash_balance":    ["closing_cash_balance", "closing balance", "bank balance", "cash balance", "end balance", "balance"]
+    },
+
+    "balance_sheet": {
+      "quarter":  ["quarter", "period", "date", "as at", "as on", "reporting date", "balance sheet date"],
+      "type":     ["type", "bs_type", "account_type", "classification", "asset/liability", "head"],
+      "category": ["category", "account", "ledger", "particular", "item",
+                   "sundry debtors", "trade receivables", "accounts receivable", "debtors",
+                   "sundry creditors", "trade payables", "accounts payable", "creditors",
+                   "cash in hand", "cash & bank", "bank balance",
+                   "fixed assets", "tangible assets", "net block", "ppe",
+                   "term loan", "bank loan", "borrowings", "director loan",
+                   "share capital", "equity", "shareholders equity", "net worth",
+                   "stock", "inventory", "closing stock"],
+      "amount":   ["amount", "value", "debit", "credit", "dr", "cr", "amount (inr)", "balance"]
+    }
+  },
+
+  "date_formats": [
+    "%Y-%m-%d",
+    "%d-%m-%Y",
+    "%d/%m/%Y",
+    "%d-%m-%y",
+    "%d/%m/%y",
+    "%b %d, %Y",
+    "%B %d, %Y",
+    "%d %b %Y",
+    "%d %B %Y",
+    "%b-%y",
+    "%b-%Y",
+    "%B-%y",
+    "%B-%Y",
+    "%m/%d/%Y",
+    "%Y%m%d"
+  ],
+  "plan_config": {
+    "Starter": {"mrr": 49,  "avg_months_retained": 12},
+    "Growth":  {"mrr": 199, "avg_months_retained": 18},
+    "Pro":     {"mrr": 499, "avg_months_retained": 24}
+  },
+
+  "thresholds": {
+    "churn_rate_healthy":     5,
+    "churn_rate_critical":    10,
+    "ltv_cac_healthy":        3,
+    "cac_payback_months":     12,
+    "runway_months_safe":     12,
+    "runway_months_critical": 6
+  },
+ "field_mapping": {
+  "master_revenue": [
+    "total_revenue","amount", "new_mrr", "churned_mrr",
+    "net_mrr", "arr", "new_customers",
+    "churned_customers", "end_customers",
+    "churn_rate", "expansion_mrr", "contraction_mrr",
+    "beg_customers", "beg_mrr"
+  ],
+  "master_expenses": [
+    "category", "amount", "type"
+  ],
+  "master_cash_flow": [
+    "cash_inflow_operations", "cash_outflow_operations",
+    "cash_inflow_investing", "cash_outflow_investing",
+    "net_cash_flow", "closing_cash_balance"
+  ],
+  "master_customers": [
+    "customer_id", "customer_name", "plan",
+    "status", "mrr", "cac", "signup_date",
+    "churn_date", "country", "email"
+  ],
+  "master_balance_sheet": [
+    "quarter", "type", "category", "amount"
+  ]
+},
+  "output": {
+  "clean_dir":  "output/clean",
+  "master_dir": "output/master",
+  "excel":      "output/financial_report.xlsx",
+  "pdf":        "output/executive_summary.pdf",
+  "dashboard":  "output/dashboard.html"
+}
+}
