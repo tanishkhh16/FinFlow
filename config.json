@@ -131,13 +131,38 @@
     "Pro":     {"mrr": 499, "avg_months_retained": 24}
   },
 
-  "thresholds": {
-    "churn_rate_healthy":     5,
-    "churn_rate_critical":    10,
-    "ltv_cac_healthy":        3,
-    "cac_payback_months":     12,
-    "runway_months_safe":     12,
-    "runway_months_critical": 6
+   "thresholds": {
+
+    "churn_rate_healthy": 2.0,
+    "churn_rate_critical": 5.0,
+
+    "ltv_cac_healthy": 3.0,
+    "ltv_cac_excellent": 5.0,
+
+    "runway_months_safe": 12.0,
+    "runway_months_critical": 6.0,
+
+    "cac_payback_months": 18.0,
+    "cac_payback_excellent": 12.0,
+
+    "gross_margin_pct": 70.0,
+    "gross_margin_excellent": 80.0,
+
+    "net_margin_healthy": 10.0,
+    "net_margin_breakeven": 0.0,
+
+    "mom_growth_healthy": 5.0,
+    "mom_growth_excellent": 10.0,
+
+    "arr_growth_annual_pct": 100.0,
+
+    "rule_of_40": 40.0,
+
+    "ndr_healthy": 100.0,
+    "ndr_excellent": 120.0,
+
+    "quick_ratio_healthy": 4.0,
+    "quick_ratio_min": 1.0
   },
  "field_mapping": {
   "master_revenue": [
