@@ -11,10 +11,8 @@ Usage:
 """
 
 import os
-import json
 import re
 import pandas as pd
-import numpy as np
 from pathlib import Path
 from datetime import datetime
 from collections import Counter
@@ -48,8 +46,7 @@ def clean_num(val) -> float:
     """
     Bullet-proof numeric cleaner.
     Handles: Rs. 210000 | 1,85,000 | 42,000 | 6500 ? | ₹85000 | INR 95000
-    Returns 0.0 for empty/null. Returns 0.0 for genuine non-numeric (text labels).
-    Never silently drops a real number.
+    Returns 0.0 for empty/null.
     """
     if val is None:
         return 0.0
@@ -57,25 +54,20 @@ def clean_num(val) -> float:
         try:
             import math
             if math.isnan(val): return 0.0
-        except: pass
+        except:
+            pass
         return float(val)
 
     s = str(val).strip()
 
-    # Genuinely empty / null strings
     if s in ('', 'nan', 'None', 'NaT', 'NaN', '-', '--', 'N/A', 'n/a', 'NA'):
         return 0.0
 
-    # Strip currency prefixes — order matters (Rs. before bare R)
     s = re.sub(r'(?i)\bRs\.?\s*', '', s)
     s = re.sub(r'(?i)\bINR\b',    '', s)
     s = re.sub(r'[₹\$£€]',        '', s)
-
-    # Strip trailing junk: "6500 ?", "6500*", "6500 (approx)"
     s = re.sub(r'[\?\*\(\)~\s]+$', '', s)
     s = re.sub(r'(?i)\s*approx\s*$', '', s)
-
-    # Remove commas — handles both Indian (1,85,000) and Western (185,000) formats
     s = s.replace(',', '').strip()
 
     try:
@@ -122,7 +114,6 @@ def _to_month(val) -> str:
     for fmt in ["%d-%m-%Y", "%d/%m/%Y", "%m/%d/%Y"]:
         try: return datetime.strptime(s, fmt).strftime("%Y-%m")
         except: continue
-    # Standalone month — placeholder, year baad mein inject hoga
     for fmt in ["%b", "%B"]:
         try:
             datetime.strptime(s, fmt)
@@ -132,16 +123,13 @@ def _to_month(val) -> str:
         parsed = pd.to_datetime(s)
         if parsed.year == 1: return None
         return parsed.strftime("%Y-%m")
-    except: pass
+    except:
+        pass
     return None
 
 
 def _resolve_standalone_months(series: pd.Series, all_data: pd.DataFrame) -> pd.Series:
-    """
-    __MONTH__Apr jaise placeholders ko YYYY-MM mein convert karo.
-    Year — all_data ke sabhi month columns se majority year nikaalo.
-    """
-    # Saare known years collect karo
+    """__MONTH__Apr jaise placeholders ko YYYY-MM mein convert karo."""
     known_years = []
     for col in all_data.columns:
         if col.strip().lower() in ["month", "period", "date"]:
@@ -151,7 +139,8 @@ def _resolve_standalone_months(series: pd.Series, all_data: pd.DataFrame) -> pd.
                     try:
                         y = int(str(c)[:4])
                         if y > 1: known_years.append(y)
-                    except: continue
+                    except:
+                        continue
 
     majority_year = (
         Counter(known_years).most_common(1)[0][0]
@@ -166,7 +155,8 @@ def _resolve_standalone_months(series: pd.Series, all_data: pd.DataFrame) -> pd.
             try:
                 p = datetime.strptime(mn, fmt)
                 return f"{majority_year}-{p.month:02d}"
-            except: continue
+            except:
+                continue
         return None
 
     info(f"  Standalone months → year {majority_year} assign kiya")
@@ -180,8 +170,7 @@ def _resolve_standalone_months(series: pd.Series, all_data: pd.DataFrame) -> pd.
 def load_master(name: str) -> pd.DataFrame:
     """
     CSV ya XLSX master file load karo.
-    XLSX ke liye _detect_header use karta hai — junk rows skip hoti hain.
-    Saari sheets merge hoti hain, _sheet column se identify hoti hain.
+    XLSX ke liye saari sheets merge hoti hain, _sheet column se identify hoti hain.
     """
     csv_path  = MASTER_DIR / f"master_{name}.csv"
     xlsx_path = MASTER_DIR / f"master_{name}.xlsx"
@@ -195,7 +184,6 @@ def load_master(name: str) -> pd.DataFrame:
         xl  = pd.ExcelFile(xlsx_path)
         dfs = []
         for sheet in xl.sheet_names:
-            # Header auto-detect — OPEX jaise sheets mein junk rows hoti hain
             df_raw  = pd.read_excel(xlsx_path, sheet_name=sheet,
                                     header=None, dtype=str, nrows=20)
             hdr_row = _detect_header(df_raw)
@@ -220,17 +208,8 @@ def load_master(name: str) -> pd.DataFrame:
 # ═══════════════════════════════════════════════════════════
 
 def get_monthly_totals(exp: pd.DataFrame, sheet_type: str) -> pd.Series:
-    """
-    COGS ya OPEX sheet se monthly totals nikalo.
+    """COGS ya OPEX sheet se monthly totals nikalo."""
 
-    Key fixes vs purana code:
-    1. Month standardize — Apr/Apr-23/2023-04-01 sab handle
-    2. Standalone months ke liye file-level se year infer
-    3. num_cols — sirf is sheet ke non-NaN columns (concat ke baad
-       dusri sheet ke columns NaN hote hain — unhe skip karo)
-    """
-
-    # ── Sheet filter ──────────────────────────────────────
     sheet_col = next(
         (c for c in exp.columns if c.strip().lower() == "_sheet"), None
     )
@@ -238,12 +217,14 @@ def get_monthly_totals(exp: pd.DataFrame, sheet_type: str) -> pd.Series:
         warn("_sheet column nahi mila")
         return pd.Series(dtype=float)
 
-    sheet_df = exp[exp[sheet_col].astype(str).str.strip().str.lower()==sheet_type.strip().lower()].copy()
+    sheet_df = exp[
+        exp[sheet_col].astype(str).str.strip().str.lower() == sheet_type.strip().lower()
+    ].copy()
+
     if sheet_df.empty:
         warn(f"Sheet '{sheet_type}' — koi data nahi")
         return pd.Series(dtype=float)
 
-    # ── Month column ──────────────────────────────────────
     month_col = next(
         (c for c in sheet_df.columns
          if c.strip().lower() in ["month", "period", "date"]),
@@ -253,24 +234,18 @@ def get_monthly_totals(exp: pd.DataFrame, sheet_type: str) -> pd.Series:
         warn(f"Month column nahi mila in {sheet_type}")
         return pd.Series(dtype=float)
 
-    # ── Month standardize ─────────────────────────────────
     sheet_df["_month_conv"] = sheet_df[month_col].apply(_to_month)
 
-    # Standalone months (Apr, May) → year inject
     if sheet_df["_month_conv"].str.startswith("__MONTH__", na=False).any():
         sheet_df["_month_conv"] = _resolve_standalone_months(
             sheet_df["_month_conv"], exp
         )
 
-    # TOTAL row aur invalid months drop
     sheet_df = sheet_df[sheet_df["_month_conv"].notna()].copy()
     if sheet_df.empty:
         warn(f"{sheet_type} — koi valid month row nahi")
         return pd.Series(dtype=float)
 
-    # ── Numeric columns — SIRF is sheet ke valid columns ──
-    # concat ke baad dusri sheet ke columns NaN hote hain
-    # jaise OPEX rows mein 'Total COGS' NaN hoga — skip karo
     skip = {month_col, sheet_col, "_month_conv"}
     num_cols = [
         c for c in sheet_df.columns
@@ -293,6 +268,7 @@ def get_monthly_totals(exp: pd.DataFrame, sheet_type: str) -> pd.Series:
         ).fillna(0)
         info(f"  {sheet_type}: '{total_col}' column use kiya")
     else:
+        # Raw float — round nahi karo
         sheet_df["_total"] = sheet_df[num_cols].apply(
             lambda row: sum(clean_num(v) for v in row), axis=1
         )
@@ -394,6 +370,15 @@ def calculate_kpis():
     else:
         warn("Cash flow file nahi mili")
 
+    # ── FY-level churn — loop se pehle calculate karo ─────
+    # Stable rate — monthly zeros se affect nahi hogi
+    fy_monthly_churn = (
+        cust["churned_customers"].sum() / cust["beg_customers"].sum()
+        if not cust.empty and cust["beg_customers"].sum() > 0
+        else 0.0
+    )
+    info(f"FY Monthly Churn Rate: {fy_monthly_churn * 100:.4f}%")
+
     # ═══════════════════════════════════════════════════════
     # MONTHLY KPI TABLE
     # ═══════════════════════════════════════════════════════
@@ -423,41 +408,30 @@ def calculate_kpis():
         beg_customers     = clean_num(c_row.get("beg_customers",     0))
         churn_rate_pct    = clean_num(c_row.get("churn_rate_pct",    0))
 
-        # COGS + OPEX
+        # COGS + OPEX — raw float, round nahi
         total_cogs = clean_num(cogs_monthly.get(month, 0))
         total_opex = clean_num(opex_monthly.get(month, 0))
 
-        # Gross Profit & Margin
+        # Gross Profit & Margin — raw float
         gross_profit     = total_revenue - total_cogs
-        gross_margin_pct = round(
-            (gross_profit / total_revenue * 100) if total_revenue > 0 else 0.0, 2
-        )
+        gross_margin_pct = (gross_profit / total_revenue * 100) if total_revenue > 0 else 0.0
 
-        # Operating Profit & Net Margin
+        # Operating Profit & Net Margin — raw float
         operating_profit = gross_profit - total_opex
-        net_margin_pct   = round(
-            (operating_profit / total_revenue * 100) if total_revenue > 0 else 0.0, 2
-        )
+        net_margin_pct   = (operating_profit / total_revenue * 100) if total_revenue > 0 else 0.0
 
-        # MoM MRR Growth
-        mom_growth_pct = round(
-            ((net_mrr - prev_mrr) / prev_mrr * 100) if prev_mrr > 0 else 0.0, 2
-        )
+        # MoM MRR Growth — raw float
+        mom_growth_pct = ((net_mrr - prev_mrr) / prev_mrr * 100) if prev_mrr > 0 else 0.0
         prev_mrr = net_mrr
 
-        # LTV = Avg MRR per customer / Monthly churn rate
-        fy_monthly_churn = (
-    cust["churned_customers"].sum() / cust["beg_customers"].sum()
-    if not cust.empty and cust["beg_customers"].sum() > 0 else 0.031
-)
-        avg_mrr_per_cust = (net_mrr / end_customers) if end_customers > 0 else 0
-        # print(f"Month {month} — Net MRR: ₹{net_mrr:,.0f}, End Customers: {end_customers}, Avg MRR/Customer: ₹{avg_mrr_per_cust:,.0f}, Monthly Churn Rate: {fy_monthly_churn*100:.2f}%")
-        monthly_churn    = churn_rate_pct / 100
-        ltv =(
-    avg_mrr_per_cust / fy_monthly_churn if fy_monthly_churn > 0 else 0.0, 0
-)
-        
-        # CAC = Sales & Marketing cost / New customers
+        # ── LTV ────────────────────────────────────────────
+        # FIX 1: tuple bug hataya — sirf float return hogi
+        # FIX 2: round hataya — raw float
+        # FIX 3: fy_monthly_churn use karo — stable FY rate
+        avg_mrr_per_cust = (net_mrr / end_customers) if end_customers > 0 else 0.0
+        ltv = avg_mrr_per_cust / fy_monthly_churn if fy_monthly_churn > 0 else 0.0
+
+        # ── CAC — Marketing + Commission / New customers ───
         cac_cost = 0.0
         if not exp.empty and "_sheet" in exp.columns:
             opex_df = exp[exp["_sheet"] == "OPEX"].copy()
@@ -467,7 +441,6 @@ def calculate_kpis():
                      if c.strip().lower() in ["month", "period", "date"]), None
                 )
                 if month_col:
-                    # Month standardize karke match karo
                     opex_df["_mc"] = opex_df[month_col].apply(_to_month)
                     if opex_df["_mc"].str.startswith("__MONTH__", na=False).any():
                         opex_df["_mc"] = _resolve_standalone_months(
@@ -476,7 +449,7 @@ def calculate_kpis():
                     opex_month = opex_df[opex_df["_mc"] == month]
                     sales_cols = [
                         c for c in opex_df.columns
-                        if any(x in c.lower() for x in [ "marketing", "commission"])
+                        if any(x in c.lower() for x in ["marketing", "commission"])
                         and "salary" not in c.lower()
                         and c not in [month_col, "_sheet", "_mc"]
                     ]
@@ -485,48 +458,45 @@ def calculate_kpis():
                             clean_num(opex_month[c].values[0]) for c in sales_cols
                         )
 
-        cac           = round(cac_cost / new_customers if new_customers > 0 else 0.0, 0)
-
-        ltv_cac_ratio = round(ltv / cac if cac > 0 else 0.0, 2)
-        cac_payback   = round(
-            cac / avg_mrr_per_cust if avg_mrr_per_cust > 0 else 0.0, 1
-        )
+        # Raw float — round nahi
+        cac           = cac_cost / new_customers if new_customers > 0 else 0.0
+        ltv_cac_ratio = ltv / cac if cac > 0 else 0.0
+        cac_payback   = cac / avg_mrr_per_cust if avg_mrr_per_cust > 0 else 0.0
 
         # Runway
         cash_balance  = clean_num(closing_balance.get(month, 0))
         monthly_burn  = clean_num(burn_rate.get(month, 0))
-        runway_months = round(
-            cash_balance / monthly_burn if monthly_burn > 0 else 0.0, 1
-        )
+        runway_months = cash_balance / monthly_burn if monthly_burn > 0 else 0.0
 
+        # Raw floats store karo — sirf int() jahan customer count hai
         rows.append({
             "month":              month,
-            "total_revenue":      round(total_revenue,                              0),
-            "paid_revenue":       round(clean_num(r.get("paid_revenue",     0)),    0),
-            "partial_revenue":    round(clean_num(r.get("partial_revenue",  0)),    0),
-            "not_paid_revenue":   round(clean_num(r.get("not_paid_revenue", 0)),    0),
-            "net_mrr":            round(net_mrr,                                    0),
-            "arr":                round(arr,                                         0),
-            "new_mrr":            round(new_mrr,                                    0),
-            "churned_mrr":        round(churned_mrr,                                0),
+            "total_revenue":      total_revenue,
+            "paid_revenue":       clean_num(r.get("paid_revenue",     0)),
+            "partial_revenue":    clean_num(r.get("partial_revenue",  0)),
+            "not_paid_revenue":   clean_num(r.get("not_paid_revenue", 0)),
+            "net_mrr":            net_mrr,
+            "arr":                arr,
+            "new_mrr":            new_mrr,
+            "churned_mrr":        churned_mrr,
             "new_customers":      int(new_customers),
-            "beg_customers":     int(beg_customers),
+            "beg_customers":      int(beg_customers),
             "churned_customers":  int(churned_customers),
             "end_customers":      int(end_customers),
             "churn_rate_pct":     churn_rate_pct,
-            "total_cogs":         round(total_cogs,                                 0),
-            "gross_profit":       round(gross_profit,                               0),
+            "total_cogs":         total_cogs,
+            "gross_profit":       gross_profit,
             "gross_margin_pct":   gross_margin_pct,
-            "total_opex":         round(total_opex,                                 0),
-            "operating_profit":   round(operating_profit,                           0),
+            "total_opex":         total_opex,
+            "operating_profit":   operating_profit,
             "net_margin_pct":     net_margin_pct,
             "mom_growth_pct":     mom_growth_pct,
             "ltv":                ltv,
             "cac":                cac,
             "ltv_cac_ratio":      ltv_cac_ratio,
             "cac_payback_months": cac_payback,
-            "cash_balance":       round(cash_balance,                               0),
-            "burn_rate":          round(monthly_burn,                                0),
+            "cash_balance":       cash_balance,
+            "burn_rate":          monthly_burn,
             "runway_months":      runway_months,
         })
 
@@ -534,37 +504,93 @@ def calculate_kpis():
     ok(f"Monthly KPIs — {len(df_kpi)} months calculated")
 
     # ═══════════════════════════════════════════════════════
-    # FY SUMMARY
+    # FY SUMMARY — sirf yahan round karo
     # ═══════════════════════════════════════════════════════
     header("CALCULATING FY SUMMARY")
 
     last = df_kpi.iloc[-1] if not df_kpi.empty else {}
 
+    # Helper — last non-zero value (stock/rate metrics ke liye)
+    def last_nonzero(col):
+        s = df_kpi[df_kpi[col] > 0][col]
+        return s.iloc[-1] if not s.empty else 0.0
+
+    total_revenue_sum  = df_kpi["total_revenue"].sum()
+    total_gross_profit = df_kpi["gross_profit"].sum()
+    total_op_profit    = df_kpi["operating_profit"].sum()
+
+    # CAC — FY weighted average (total marketing+commission / total new customers)
+    # FIX: last month ka CAC nahi — poore saal ka weighted average
+    total_cac_cost = df_kpi["cac"].multiply(df_kpi["new_customers"]).sum()
+    total_new_cust = df_kpi["new_customers"].sum()
+    fy_avg_cac     = total_cac_cost / total_new_cust if total_new_cust > 0 else 0.0
+
+    # LTV — last non-zero value (mature state represent karta hai)
+    fy_avg_ltv = last_nonzero("ltv")
+
+    # Final MRR per customer (CAC payback ke liye)
+    final_end_cust = int(last.get("end_customers", 0))
+    final_net_mrr  = clean_num(last.get("net_mrr", 0))
+    mrr_per_cust   = final_net_mrr / final_end_cust if final_end_cust > 0 else 0.0
+
     summary = {
-        "metric":                   "FY 2023-24",
-        "total_revenue":            round(df_kpi["total_revenue"].sum(),       0),
-        "total_paid_revenue":       round(df_kpi["paid_revenue"].sum(),        0),
-        "total_partial_revenue":    round(df_kpi["partial_revenue"].sum(),     0),
-        "total_pending_revenue":    round(df_kpi["not_paid_revenue"].sum(),    0),
-        "total_cogs":               round(df_kpi["total_cogs"].sum(),          0),
-        "total_opex":               round(df_kpi["total_opex"].sum(),          0),
-        "total_gross_profit":       round(df_kpi["gross_profit"].sum(),        0),
-        "total_operating_profit":   round(df_kpi["operating_profit"].sum(),    0),
-        "avg_gross_margin_pct": round(df_kpi["gross_profit"].sum() / df_kpi["total_revenue"].sum() * 100, 2) if df_kpi["total_revenue"].sum() > 0 else 0,
-        "avg_net_margin_pct": round(df_kpi["operating_profit"].sum() / df_kpi["total_revenue"].sum() * 100, 2) if df_kpi["total_revenue"].sum() > 0 else 0,
-        "final_net_mrr":            round(last.get("net_mrr",           0),    0),
-        "final_arr":                round(last.get("arr",                0),    0),
-        "total_new_customers":      int(df_kpi["new_customers"].sum()),
-        "total_churned_customers":  int(df_kpi["churned_customers"].sum()),
-        "final_end_customers":      int(last.get("end_customers",        0)),
-        "avg_monthly_churn_rate_pct": round(df_kpi["churned_customers"].sum()/ df_kpi["beg_customers"].sum() * 100, 2),
-        "avg_annual_churn_rate_pct": round(df_kpi["churned_customers"].sum() /df_kpi["new_customers"].sum() * 100, 2),
-        "avg_ltv":                  round(df_kpi["ltv"].mean(),                0),
-        "avg_cac":                  round(df_kpi["cac"].mean(),                0),
-        "avg_ltv_cac_ratio":        round(df_kpi["ltv_cac_ratio"].mean(),      2),
-        "avg_cac_payback_months":   round(df_kpi["cac_payback_months"].mean(), 1),
-        "avg_mom_growth_pct":       round(df_kpi["mom_growth_pct"].mean(),     2),
+        "metric":                     "FY 2023-24",
+
+        # ── Revenue — flow metrics (sum) ──
+        "total_revenue":              round(total_revenue_sum,                    0),
+        "total_paid_revenue":         round(df_kpi["paid_revenue"].sum(),         0),
+        "total_partial_revenue":      round(df_kpi["partial_revenue"].sum(),      0),
+        "total_pending_revenue":      round(df_kpi["not_paid_revenue"].sum(),     0),
+
+        # ── Expenses — flow metrics (sum) ──
+        "total_cogs":                 round(df_kpi["total_cogs"].sum(),           0),
+        "total_opex":                 round(df_kpi["total_opex"].sum(),           0),
+        "total_gross_profit":         round(total_gross_profit,                   0),
+        "total_operating_profit":     round(total_op_profit,                      0),
+
+        # ── Margins — weighted (total se calculate, monthly average nahi) ──
+        "avg_gross_margin_pct":       round(total_gross_profit / total_revenue_sum * 100, 2) if total_revenue_sum > 0 else 0.0,
+        "avg_net_margin_pct":         round(total_op_profit    / total_revenue_sum * 100, 2) if total_revenue_sum > 0 else 0.0,
+
+        # ── SaaS — stock metrics (last value) ──
+        "final_net_mrr":              round(final_net_mrr,                        0),
+        "final_arr":                  round(clean_num(last.get("arr", 0)),        0),
+        "final_end_customers":        final_end_cust,
+
+        # ── Customers — flow metrics (sum) ──
+        "total_new_customers":        int(df_kpi["new_customers"].sum()),
+        "total_churned_customers":    int(df_kpi["churned_customers"].sum()),
+
+        # ── Churn — weighted calculation ──
+        "avg_monthly_churn_rate_pct": round(
+            df_kpi["churned_customers"].sum() / df_kpi["beg_customers"].sum() * 100, 2
+        ) if df_kpi["beg_customers"].sum() > 0 else 0.0,
+        "avg_annual_churn_rate_pct":  round(
+            df_kpi["churned_customers"].sum() / df_kpi["new_customers"].sum() * 100, 2
+        ) if df_kpi["new_customers"].sum() > 0 else 0.0,
+
+        # ── Unit Economics ──
+        "avg_ltv":                    round(fy_avg_ltv,  0),
+        "avg_cac":                    round(fy_avg_cac,  0),
+        # LTV:CAC aur CAC Payback — neeche recalculate honge sahi values se
+        "avg_ltv_cac_ratio":          0.0,
+        "avg_cac_payback_months":     0.0,
+
+        # ── Growth ──
+        "avg_mom_growth_pct":         round(df_kpi["mom_growth_pct"].mean(), 2),
     }
+
+    # LTV:CAC — sahi values se calculate karo (dict close hone ke baad)
+    summary["avg_ltv_cac_ratio"] = round(
+        summary["avg_ltv"] / summary["avg_cac"]
+        if summary["avg_cac"] > 0 else 0.0, 2
+    )
+
+    # CAC Payback — avg CAC / avg MRR per customer (end of year)
+    summary["avg_cac_payback_months"] = round(
+        summary["avg_cac"] / mrr_per_cust
+        if mrr_per_cust > 0 else 0.0, 1
+    )
 
     df_summary = pd.DataFrame([summary])
 
@@ -582,7 +608,7 @@ def calculate_kpis():
     ok(f"kpi_summary.csv saved")
 
     # ═══════════════════════════════════════════════════════
-    # TERMINAL PRINT
+    # TERMINAL PRINT — format string se round, data raw rakha
     # ═══════════════════════════════════════════════════════
     header("KPI RESULTS")
 

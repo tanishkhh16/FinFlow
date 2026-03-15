@@ -1,646 +1,1107 @@
 """
-excel_report.py
-Professional multi-tab Excel report generator
+excel_report.py  —  engine/ folder mein jaayegi
+Kaam: output/kpi/ se kpi_monthly.csv + kpi_summary.csv padho
+      aur ek professional multi-tab Excel report banao.
+
+Usage:
+  python engine/excel_report.py
 """
 
+import os
 import json
 import pandas as pd
 import numpy as np
+from pathlib import Path
+from datetime import datetime
 from openpyxl import Workbook
-from openpyxl.styles import (Font, PatternFill, Alignment, 
-                              Border, Side)
+from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
 
-# ── Config ────────────────────────────────────────────────────
-with open("config.json", "r") as f:
-    config = json.load(f)
+# ── Paths ──────────────────────────────────────────────────────
+ROOT_DIR   = Path(__file__).parent.parent
+KPI_DIR    = ROOT_DIR / "output" / "kpi"
+REPORT_DIR = ROOT_DIR / "output" / "reports"
+os.makedirs(REPORT_DIR, exist_ok=True)
 
-# ── Colors ────────────────────────────────────────────────────
-DARK_BLUE  = "1B2A4A"
-MID_BLUE   = "2E5090"
-LIGHT_BLUE = "D6E4F7"
-GREEN      = "1A7A4A"
-LIGHT_GREEN= "E8F5E9"
-RED        = "C0392B"
-LIGHT_RED  = "FADBD8"
-ORANGE     = "E67E22"
-YELLOW     = "FFF9C4"
-WHITE      = "FFFFFF"
-GRAY       = "F5F7FA"
-DARK_GRAY  = "455A64"
+# ── Config (company name ke liye) ─────────────────────────────
+_cfg_path = ROOT_DIR / "config.json"
+if _cfg_path.exists():
+    with open(_cfg_path, "r") as f:
+        config = json.load(f)
+    COMPANY = config.get("company_name", "Company")
+else:
+    config  = {}
+    COMPANY = "Company"
 
-# ── Border style ──────────────────────────────────────────────
-def thin_border():
-    thin = Side(style="thin", color="CCCCCC")
-    return Border(left=thin, right=thin, 
-                  top=thin, bottom=thin)
+# ── Color palette ──────────────────────────────────────────────
+DARK_BLUE   = "1B2A4A"
+MID_BLUE    = "2E5090"
+LIGHT_BLUE  = "D6E4F7"
+ACCENT_TEAL = "00838F"
+GREEN_BG    = "1A7A4A"
+LIGHT_GREEN = "E8F5E9"
+RED_BG      = "C0392B"
+LIGHT_RED   = "FADBD8"
+ORANGE      = "E67E22"
+AMBER       = "FFF3CD"
+WHITE       = "FFFFFF"
+GRAY        = "F5F7FA"
+MID_GRAY    = "CFD8DC"
+DARK_GRAY   = "455A64"
 
-# ── Helper functions ──────────────────────────────────────────
-def set_cell(ws, row, col, value="", 
-             bold=False, size=10, 
-             color="000000", bg=None,
-             align="left", border=False,
-             num_format=None, italic=False):
-    
+# ── Currency symbol ───────────────────────────────────────────
+CUR = "₹"                  # Change to "$" if needed
+NUM_FMT   = f'_({CUR}#,##0_);({CUR}#,##0);"-"'
+PCT_FMT   = '0.0%;-0.0%;"-"'
+RATIO_FMT = '0.0x;-0.0x;"-"'
+INT_FMT   = '#,##0;-#,##0;"-"'
+
+
+# ═══════════════════════════════════════════════════════════════
+# STYLE HELPERS
+# ═══════════════════════════════════════════════════════════════
+
+def _thin():
+    s = Side(style="thin", color="CCCCCC")
+    return Border(left=s, right=s, top=s, bottom=s)
+
+def _thick_bottom():
+    thin  = Side(style="thin",   color="CCCCCC")
+    thick = Side(style="medium", color="1B2A4A")
+    return Border(left=thin, right=thin, top=thin, bottom=thick)
+
+
+def sc(ws, row, col, value="",
+       bold=False, size=10, color="000000",
+       bg=None, align="left", border=False,
+       num_format=None, italic=False, wrap=False):
+    """Set cell with full styling."""
     c = ws.cell(row=row, column=col, value=value)
-    c.font      = Font(name="Arial", bold=bold, 
-                       size=size, color=color,
-                       italic=italic)
-    c.alignment = Alignment(horizontal=align, 
-                            vertical="center",
-                            wrap_text=False)
+    c.font      = Font(name="Arial", bold=bold, size=size,
+                       color=color, italic=italic)
+    c.alignment = Alignment(horizontal=align, vertical="center",
+                             wrap_text=wrap)
     if bg:
-        c.fill = PatternFill("solid", start_color=bg)
+        c.fill = PatternFill("solid", fgColor=bg)
     if border:
-        c.border = thin_border()
+        c.border = _thin()
     if num_format:
         c.number_format = num_format
     return c
 
-def merge_cell(ws, r1, c1, r2, c2, value="",
-               bold=False, size=11,
-               color=WHITE, bg=DARK_BLUE,
-               align="center"):
+
+def mc(ws, r1, c1, r2, c2, value="",
+       bold=True, size=11, color=WHITE, bg=DARK_BLUE,
+       align="center", italic=False):
+    """Merge cells and style."""
     ws.merge_cells(start_row=r1, start_column=c1,
                    end_row=r2,   end_column=c2)
     c = ws.cell(row=r1, column=c1, value=value)
-    c.font      = Font(name="Arial", bold=bold, 
-                       size=size, color=color)
-    c.fill      = PatternFill("solid", start_color=bg)
-    c.alignment = Alignment(horizontal=align, 
-                            vertical="center")
+    c.font      = Font(name="Arial", bold=bold, size=size,
+                       color=color, italic=italic)
+    c.fill      = PatternFill("solid", fgColor=bg)
+    c.alignment = Alignment(horizontal=align, vertical="center",
+                             wrap_text=False)
     return c
 
-def col_width(ws, col, width):
+
+def cw(ws, col, width):
     ws.column_dimensions[get_column_letter(col)].width = width
 
-def row_height(ws, row, height):
+def rh(ws, row, height):
     ws.row_dimensions[row].height = height
 
-def health_color(flag):
-    if flag == "✅": return GREEN
-    if flag == "⚠️": return ORANGE
-    return RED
+def flag_color(val, good_high=True, warn_thresh=None, bad_thresh=None):
+    """Returns bg color based on value direction."""
+    if val is None or (isinstance(val, float) and np.isnan(val)):
+        return MID_GRAY
+    if good_high:
+        if bad_thresh  is not None and val < bad_thresh:  return LIGHT_RED
+        if warn_thresh is not None and val < warn_thresh: return AMBER
+        return LIGHT_GREEN
+    else:
+        if bad_thresh  is not None and val > bad_thresh:  return LIGHT_RED
+        if warn_thresh is not None and val > warn_thresh: return AMBER
+        return LIGHT_GREEN
 
 
-# ═════════════════════════════════════════════════════════════
+def _section_header(ws, row, start_col, end_col, title,
+                    bg=MID_BLUE, size=10, height=22):
+    mc(ws, row, start_col, row, end_col, value=title,
+       bold=True, size=size, bg=bg, color=WHITE, align="left")
+    rh(ws, row, height)
+    return row + 1
+
+
+def _col_headers(ws, row, headers, bg=LIGHT_BLUE, height=22):
+    for ci, h in enumerate(headers, 1):
+        sc(ws, row, ci, h, bold=True, bg=bg, color=DARK_BLUE,
+           align="center", border=True, size=9)
+    rh(ws, row, height)
+    return row + 1
+
+
+# ═══════════════════════════════════════════════════════════════
 # TAB 1 — EXECUTIVE DASHBOARD
-# ═════════════════════════════════════════════════════════════
+# ═══════════════════════════════════════════════════════════════
 
-def build_dashboard(wb, summary):
+def build_dashboard(wb: Workbook, kpi_s: pd.Series, df_monthly: pd.DataFrame):
     ws = wb.active
     ws.title = "Dashboard"
     ws.sheet_view.showGridLines = False
 
-    # ── Title bar ─────────────────────────────────────────────
-    row_height(ws, 1, 45)
-    merge_cell(ws, 1, 1, 1, 10,
-               value=f"{summary['company']}  |  Financial Dashboard  |  {summary['analysis_date']}",
-               bold=True, size=16, bg=DARK_BLUE, color=WHITE)
+    today = datetime.today().strftime("%d %b %Y")
 
-    # ── Section header ────────────────────────────────────────
-    row_height(ws, 2, 8)
-    row_height(ws, 3, 25)
-    merge_cell(ws, 3, 1, 3, 10,
-               value="KEY PERFORMANCE INDICATORS",
-               bold=True, size=11, bg=MID_BLUE, color=WHITE)
+    # ── Title ─────────────────────────────────────────────────
+    rh(ws, 1, 48)
+    mc(ws, 1, 1, 1, 12,
+       value=f"{COMPANY}  |  Executive Dashboard  |  {today}",
+       bold=True, size=16, bg=DARK_BLUE, color=WHITE)
+    rh(ws, 2, 6)
 
-    # ── KPI Cards (row 4-7) ───────────────────────────────────
-    kpi = [
-        ("TOTAL MRR",    f"${summary['total_mrr']:,.0f}",    GREEN,    summary['flags']['ltv_cac']),
-        ("TOTAL ARR",    f"${summary['total_arr']:,.0f}",    MID_BLUE, ""),
-        ("ACTIVE CUSTOMERS", f"{summary['active_customers']}",   MID_BLUE, ""),
-        ("CHURN RATE",   f"{summary['churn_rate']:.1f}%",    RED,      summary['flags']['churn']),
-        ("LTV : CAC",    f"{summary['ltv_cac_ratio']:.1f}x", GREEN,    summary['flags']['ltv_cac']),
+    # ── KPI Hero Cards ────────────────────────────────────────
+    rh(ws, 3, 22)
+    mc(ws, 3, 1, 3, 12, value="KEY PERFORMANCE INDICATORS — FY SUMMARY",
+       bold=True, size=10, bg=MID_BLUE, color=WHITE, align="left")
+
+    # 6 KPI cards: 2 rows × 3 cols each (col span = 4)
+    hero_kpis = [
+        ("TOTAL REVENUE",    kpi_s.get("total_revenue", 0),         CUR,     GREEN_BG,  None, None),
+        ("TOTAL PAID REV",   kpi_s.get("total_paid_revenue", 0),    CUR,     ACCENT_TEAL, None, None),
+        ("FINAL ARR",        kpi_s.get("final_arr", 0),             CUR,     MID_BLUE,  None, None),
+        ("FINAL NET MRR",    kpi_s.get("final_net_mrr", 0),         CUR,     MID_BLUE,  None, None),
+        ("ACTIVE CUSTOMERS", kpi_s.get("final_end_customers", 0),   "",      DARK_GRAY, None, None),
+        ("TOTAL NEW CUSTS",  kpi_s.get("total_new_customers", 0),   "",      DARK_GRAY, None, None),
     ]
 
-    row_height(ws, 4, 18)
-    row_height(ws, 5, 36)
-    row_height(ws, 6, 18)
-    row_height(ws, 7, 8)
+    rh(ws, 4, 18); rh(ws, 5, 40); rh(ws, 6, 16); rh(ws, 7, 6)
 
-    col = 1
-    for label, value, bg, flag in kpi:
-        merge_cell(ws, 4, col, 4, col+1, value=label,
-                   bold=True, size=8, bg=bg, color=WHITE)
-        merge_cell(ws, 5, col, 5, col+1, value=value,
-                   bold=True, size=18, bg=bg, color=WHITE)
-        merge_cell(ws, 6, col, 6, col+1, value=flag,
-                   bold=False, size=10, bg=bg, color=WHITE)
-        col += 2
+    for idx, (label, val, prefix, bg, _, __) in enumerate(hero_kpis):
+        col_start = (idx % 3) * 4 + 1
+        if idx == 3:
+            rh(ws, 8, 18); rh(ws, 9, 40); rh(ws, 10, 16); rh(ws, 11, 6)
+        row_base = 4 if idx < 3 else 8
 
-    # ── Second KPI row ────────────────────────────────────────
-    row_height(ws, 8, 8)
-    merge_cell(ws, 9, 1, 9, 10,
-               value="FINANCIAL HEALTH METRICS",
-               bold=True, size=11, bg=MID_BLUE, color=WHITE)
-    row_height(ws, 9, 25)
+        mc(ws, row_base,   col_start, row_base,   col_start+3,
+           value=label, bold=True, size=8, bg=bg, color=WHITE)
+        if prefix == CUR:
+            disp = f"{CUR}{val:,.0f}"
+        else:
+            disp = f"{int(val):,}" if val == int(val) else f"{val:,.1f}"
+        mc(ws, row_base+1, col_start, row_base+1, col_start+3,
+           value=disp, bold=True, size=20, bg=bg, color=WHITE)
+        mc(ws, row_base+2, col_start, row_base+2, col_start+3,
+           value="", bold=False, size=9, bg=bg, color=WHITE)
 
-    metrics = [
-        ("Avg MRR / Customer",   f"${summary['avg_mrr']:,.0f}"),
-        ("Avg LTV",              f"${summary['avg_ltv']:,.0f}"),
-        ("Avg CAC",              f"${summary['avg_cac']:,.0f}"),
-        ("CAC Payback",          f"{summary['cac_payback_months']:.1f} months"),
-        ("NPS Score",            str(summary['nps_score'])),
-        ("Rule of 40",           f"{summary['rule_of_40']:.1f}"),
-        ("Runway",               f"{summary['runway_months']:.1f} months"),
-        ("Gross Margin",         f"{summary['gross_margin_pct']:.0f}%"),
-        ("Total Revenue",        f"${summary['total_revenue']:,.0f}"),
-        ("Avg Monthly Burn",     f"${summary['avg_monthly_burn']:,.0f}"),
-        ("Working Capital",      f"${summary['working_capital']:,.0f}"),
-        ("Debt to Equity",       f"{summary['debt_to_equity']:.2f}"),
+    rh(ws, 12, 6)
+
+    # ── Health Scorecard ──────────────────────────────────────
+    rh(ws, 13, 22)
+    mc(ws, 13, 1, 13, 12, value="FINANCIAL HEALTH SCORECARD",
+       bold=True, size=10, bg=MID_BLUE, color=WHITE, align="left")
+
+    health_rows = [
+        # (Label,                    value,                                      fmt,        good_high, warn,   bad)
+        ("Gross Margin",             kpi_s.get("avg_gross_margin_pct",  0),     "pct",      True,  50,  30),
+        ("Net Margin",               kpi_s.get("avg_net_margin_pct",    0),     "pct",      True,  10,   0),
+        ("Avg Monthly Churn Rate",   kpi_s.get("avg_monthly_churn_rate_pct",0), "pct",      False,  5,  10),
+        ("Avg Annual Churn Rate",    kpi_s.get("avg_annual_churn_rate_pct", 0), "pct",      False, 30,  50),
+        ("Avg LTV",                  kpi_s.get("avg_ltv",               0),     "currency", True,   0,   0),
+        ("Avg CAC",                  kpi_s.get("avg_cac",               0),     "currency", True,   0,   0),
+        ("LTV : CAC Ratio",          kpi_s.get("avg_ltv_cac_ratio",     0),     "ratio",    True,   3,   1),
+        ("CAC Payback (months)",     kpi_s.get("avg_cac_payback_months",0),     "num",      False, 18,  36),
+        ("Avg MoM Revenue Growth",   kpi_s.get("avg_mom_growth_pct",    0),     "pct",      True,   5,   0),
+        ("Total COGS",               kpi_s.get("total_cogs",            0),     "currency", False,  0,   0),
+        ("Total OPEX",               kpi_s.get("total_opex",            0),     "currency", False,  0,   0),
+        ("Total Gross Profit",       kpi_s.get("total_gross_profit",    0),     "currency", True,   0,   0),
+        ("Total Operating Profit",   kpi_s.get("total_operating_profit",0),     "currency", True,   0,   0),
+        ("Total New Customers",      kpi_s.get("total_new_customers",   0),     "int",      True,   0,   0),
+        ("Total Churned Customers",  kpi_s.get("total_churned_customers",0),    "int",      False,  0,   0),
+        ("Pending Revenue",          kpi_s.get("total_pending_revenue", 0),     "currency", False,  0,   0),
+        ("Partial Revenue",          kpi_s.get("total_partial_revenue", 0),     "currency", False,  0,   0),
     ]
 
-    r = 10
-    for i, (label, val) in enumerate(metrics):
+    r = 14
+    for i, (label, val, fmt, good_high, warn_t, bad_t) in enumerate(health_rows):
         bg = GRAY if i % 2 == 0 else WHITE
-        merge_cell(ws, r, 1, r, 5, value=label,
-                   bold=True, size=10,
-                   bg=bg, color="1B2A4A", align="left")
-        merge_cell(ws, r, 6, r, 10, value=val,
-                   bold=False, size=10,
-                   bg=bg, color="000000", align="center")
-        row_height(ws, r, 22)
+
+        # Value formatting
+        if fmt == "pct":
+            disp = f"{val:.1f}%"
+        elif fmt == "currency":
+            disp = f"{CUR}{val:,.0f}"
+        elif fmt == "ratio":
+            disp = f"{val:.2f}x"
+        elif fmt == "int":
+            disp = f"{int(val):,}"
+        else:
+            disp = f"{val:.1f}"
+
+        # Health color (right cell)
+        h_bg = flag_color(val, good_high,
+                          warn_thresh=warn_t if warn_t else None,
+                          bad_thresh=bad_t  if bad_t  else None)
+
+        mc(ws, r, 1, r, 8,  value=label, bold=False, size=10,
+           bg=bg, color="1B2A4A", align="left")
+        mc(ws, r, 9, r, 12, value=disp,  bold=True,  size=10,
+           bg=h_bg, color="000000", align="center")
+        rh(ws, r, 22)
         r += 1
 
-    # ── MRR by Plan ───────────────────────────────────────────
-    r += 1
-    merge_cell(ws, r, 1, r, 10,
-               value="MRR BREAKDOWN BY PLAN",
-               bold=True, size=11, bg=MID_BLUE, color=WHITE)
-    row_height(ws, r, 25)
-    r += 1
-
-    # Headers
-    for ci, h in enumerate(["Plan", "MRR ($)", "% of Total"], 1):
-        set_cell(ws, r, ci, h, bold=True, bg=LIGHT_BLUE,
-                 color=DARK_BLUE, align="center", border=True)
-    row_height(ws, r, 22)
+    # ── Monthly trend mini-table ───────────────────────────────
+    rh(ws, r, 6); r += 1
+    rh(ws, r, 22)
+    mc(ws, r, 1, r, 12, value="MONTHLY TREND SUMMARY (last 6 months)",
+       bold=True, size=10, bg=MID_BLUE, color=WHITE, align="left")
     r += 1
 
-    total_mrr = sum(summary['mrr_by_plan'].values())
-    for i, (plan, mrr) in enumerate(
-        sorted(summary['mrr_by_plan'].items(), 
-               key=lambda x: x[1], reverse=True)):
+    trend_cols = ["month", "total_revenue", "net_mrr", "gross_margin_pct",
+                  "net_margin_pct", "churn_rate_pct", "ltv_cac_ratio",
+                  "new_customers", "end_customers"]
+    trend_hdrs = ["Month", f"Revenue ({CUR})", f"Net MRR ({CUR})",
+                  "Gross%", "Net%", "Churn%", "LTV:CAC",
+                  "New Custs", "End Custs"]
+
+    col_map = {h: i+1 for i, h in enumerate(trend_hdrs)}
+    for ci, h in enumerate(trend_hdrs, 1):
+        sc(ws, r, ci, h, bold=True, bg=LIGHT_BLUE, color=DARK_BLUE,
+           align="center", border=True, size=9)
+    rh(ws, r, 22); r += 1
+
+    last6 = df_monthly.tail(6).reset_index(drop=True)
+    for i, row_data in last6.iterrows():
         bg = GRAY if i % 2 == 0 else WHITE
-        pct = mrr/total_mrr*100 if total_mrr else 0
-        set_cell(ws, r, 1, plan,           bg=bg, bold=True,  border=True)
-        set_cell(ws, r, 2, round(mrr,2),   bg=bg, align="center",
-                 border=True, num_format='$#,##0')
-        set_cell(ws, r, 3, round(pct,1),   bg=bg, align="center",
-                 border=True, num_format='0.0"%"')
-        row_height(ws, r, 20)
-        r += 1
+        sc(ws, r, 1, str(row_data.get("month", "")), bg=bg, border=True, bold=True)
+        sc(ws, r, 2, row_data.get("total_revenue", 0),    bg=bg, align="center", border=True, num_format=NUM_FMT)
+        sc(ws, r, 3, row_data.get("net_mrr", 0),          bg=bg, align="center", border=True, num_format=NUM_FMT)
+        sc(ws, r, 4, row_data.get("gross_margin_pct", 0) / 100, bg=bg, align="center", border=True, num_format=PCT_FMT)
+        sc(ws, r, 5, row_data.get("net_margin_pct",   0) / 100, bg=bg, align="center", border=True, num_format=PCT_FMT)
+        sc(ws, r, 6, row_data.get("churn_rate_pct",   0) / 100, bg=bg, align="center", border=True, num_format=PCT_FMT)
+        sc(ws, r, 7, row_data.get("ltv_cac_ratio",    0),        bg=bg, align="center", border=True, num_format=RATIO_FMT)
+        sc(ws, r, 8, int(row_data.get("new_customers", 0)),      bg=bg, align="center", border=True)
+        sc(ws, r, 9, int(row_data.get("end_customers", 0)),      bg=bg, align="center", border=True)
+        rh(ws, r, 20); r += 1
 
     # Column widths
-    for c, w in [(1,20),(2,16),(3,16),(4,14),(5,14),
-                 (6,16),(7,14),(8,14),(9,14),(10,14)]:
-        col_width(ws, c, w)
+    for col, w in [(1,22),(2,16),(3,16),(4,12),(5,12),(6,12),(7,10),(8,12),(9,12),(10,12),(11,12),(12,12)]:
+        cw(ws, col, w)
 
 
-# ═════════════════════════════════════════════════════════════
-# TAB 2 — P&L STATEMENT
-# ═════════════════════════════════════════════════════════════
+# ═══════════════════════════════════════════════════════════════
+# TAB 2 — MONTHLY KPI TABLE (all columns from kpi_monthly.csv)
+# ═══════════════════════════════════════════════════════════════
 
-def build_pl(wb, summary, df_revenue, df_expenses):
+def build_monthly_kpi(wb: Workbook, df: pd.DataFrame):
+    ws = wb.create_sheet("Monthly KPIs")
+    ws.sheet_view.showGridLines = False
+
+    rh(ws, 1, 44)
+    mc(ws, 1, 1, 1, 30,
+       value=f"{COMPANY}  |  Monthly KPI Detail",
+       bold=True, size=14, bg=DARK_BLUE, color=WHITE)
+    rh(ws, 2, 6)
+
+    # Column definitions: (header, df_col, num_format, width)
+    COL_DEF = [
+        ("Month",              "month",               "@",        13),
+        # Revenue
+        (f"Total Rev ({CUR})",    "total_revenue",       NUM_FMT,    14),
+        (f"Paid Rev ({CUR})",     "paid_revenue",        NUM_FMT,    14),
+        (f"Partial Rev ({CUR})",  "partial_revenue",     NUM_FMT,    14),
+        (f"Pending Rev ({CUR})",  "not_paid_revenue",    NUM_FMT,    14),
+        # MRR / ARR
+        (f"Net MRR ({CUR})",      "net_mrr",             NUM_FMT,    14),
+        (f"ARR ({CUR})",          "arr",                 NUM_FMT,    14),
+        (f"New MRR ({CUR})",      "new_mrr",             NUM_FMT,    14),
+        (f"Churned MRR ({CUR})",  "churned_mrr",         NUM_FMT,    14),
+        # Customers
+        ("New Custs",          "new_customers",       INT_FMT,    11),
+        ("Beg Custs",          "beg_customers",       INT_FMT,    11),
+        ("Churned Custs",      "churned_customers",   INT_FMT,    11),
+        ("End Custs",          "end_customers",       INT_FMT,    11),
+        ("Churn Rate %",       "churn_rate_pct",      "0.0%;-0.0%", 12),
+        # Cost / Profit
+        (f"COGS ({CUR})",         "total_cogs",          NUM_FMT,    14),
+        (f"Gross Profit ({CUR})", "gross_profit",        NUM_FMT,    14),
+        ("Gross Margin %",     "gross_margin_pct",    "0.0%;-0.0%", 13),
+        (f"OPEX ({CUR})",         "total_opex",          NUM_FMT,    14),
+        (f"Op Profit ({CUR})",    "operating_profit",    NUM_FMT,    14),
+        ("Net Margin %",       "net_margin_pct",      "0.0%;-0.0%", 12),
+        ("MoM Growth %",       "mom_growth_pct",      "0.0%;-0.0%", 13),
+        # Unit Economics
+        (f"LTV ({CUR})",          "ltv",                 NUM_FMT,    13),
+        (f"CAC ({CUR})",          "cac",                 NUM_FMT,    13),
+        ("LTV:CAC",            "ltv_cac_ratio",       RATIO_FMT,  10),
+        ("CAC Payback (mo)",   "cac_payback_months",  "0.0",      13),
+        # Cash
+        (f"Cash Balance ({CUR})", "cash_balance",        NUM_FMT,    15),
+        (f"Burn Rate ({CUR})",    "burn_rate",           NUM_FMT,    14),
+        ("Runway (mo)",        "runway_months",       "0.0",      12),
+    ]
+
+    headers    = [c[0] for c in COL_DEF]
+    df_cols    = [c[1] for c in COL_DEF]
+    fmts       = [c[2] for c in COL_DEF]
+    col_widths = [c[3] for c in COL_DEF]
+
+    # Section color bands for header row
+    SECTION_COLORS = {
+        "Month":              DARK_BLUE,
+        f"Total Rev ({CUR})":    MID_BLUE,
+        f"Net MRR ({CUR})":      ACCENT_TEAL,
+        "New Custs":          "2E7D32",
+        f"COGS ({CUR})":         "6A1B9A",
+        f"LTV ({CUR})":          "E65100",
+        f"Cash Balance ({CUR})": "00695C",
+    }
+
+    section_starts = {
+        1: (DARK_BLUE,   "PERIOD"),
+        2: (MID_BLUE,    "REVENUE"),
+        6: (ACCENT_TEAL, "MRR / ARR"),
+        10:(GREEN_BG,    "CUSTOMERS"),
+        15:("6A1B9A",    "COSTS & PROFITABILITY"),
+        22:("E65100",    "UNIT ECONOMICS"),
+        27:("00695C",    "CASH FLOW"),
+    }
+
+    # Section sub-header row
+    r = 3
+    rh(ws, r, 20)
+    for ci in range(1, len(COL_DEF)+1):
+        bg = DARK_BLUE
+        for start_col, (color, _) in sorted(section_starts.items()):
+            if ci >= start_col:
+                bg = color
+        sc(ws, r, ci, "", bg=bg)
+
+    # Section labels (merged)
+    for ci, (color, label) in sorted(section_starts.items()):
+        # find end
+        sorted_keys = sorted(section_starts.keys())
+        idx_in_sorted = sorted_keys.index(ci)
+        end_ci = sorted_keys[idx_in_sorted+1]-1 if idx_in_sorted+1 < len(sorted_keys) else len(COL_DEF)
+        mc(ws, 3, ci, 3, end_ci, value=label,
+           bold=True, size=8, bg=color, color=WHITE, align="center")
+
+    r = 4
+    rh(ws, r, 26)
+    for ci, (h, _, __, ___) in enumerate(COL_DEF, 1):
+        bg = DARK_BLUE
+        for start_col, (color, _label) in sorted(section_starts.items()):
+            if ci >= start_col:
+                bg = color
+        sc(ws, r, ci, h, bold=True, bg=bg, color=WHITE,
+           align="center", border=True, size=9, wrap=True)
+    r += 1
+
+    # Data rows
+    for ri, row_data in df.iterrows():
+        row_bg = GRAY if ri % 2 == 0 else WHITE
+        for ci, (_, col_name, fmt, __) in enumerate(COL_DEF, 1):
+            val = row_data.get(col_name, 0)
+            if col_name == "month":
+                sc(ws, r, ci, str(val), bg=row_bg, bold=True, border=True)
+            elif col_name in ("new_customers", "beg_customers",
+                              "churned_customers", "end_customers"):
+                try:
+                    val = int(float(val))
+                except:
+                    val = 0
+                sc(ws, r, ci, val, bg=row_bg, align="center",
+                   border=True, num_format=INT_FMT)
+            elif fmt in (PCT_FMT, "0.0%;-0.0%"):
+                try:
+                    val = float(val) / 100.0
+                except:
+                    val = 0.0
+                # Color code margins
+                if col_name == "gross_margin_pct":
+                    cell_bg = flag_color(val*100, True, 50, 30)
+                elif col_name == "net_margin_pct":
+                    cell_bg = flag_color(val*100, True, 10, 0)
+                elif col_name == "churn_rate_pct":
+                    cell_bg = flag_color(val*100, False, 5, 10)
+                elif col_name == "mom_growth_pct":
+                    cell_bg = flag_color(val*100, True, 5, 0)
+                else:
+                    cell_bg = row_bg
+                sc(ws, r, ci, val, bg=cell_bg, align="center",
+                   border=True, num_format=fmt)
+            else:
+                try:
+                    val = float(val) if val not in ("", None) else 0.0
+                except:
+                    val = 0.0
+                # Color code ratio
+                if col_name == "ltv_cac_ratio":
+                    cell_bg = flag_color(val, True, 3, 1)
+                    sc(ws, r, ci, val, bg=cell_bg, align="center",
+                       border=True, num_format=RATIO_FMT)
+                else:
+                    sc(ws, r, ci, val, bg=row_bg, align="center",
+                       border=True, num_format=fmt)
+        rh(ws, r, 20)
+        r += 1
+
+    # Totals / averages footer
+    rh(ws, r, 6); r += 1
+    rh(ws, r, 24)
+    sum_cols  = {"total_revenue","paid_revenue","partial_revenue","not_paid_revenue",
+                 "net_mrr","arr","new_mrr","churned_mrr","new_customers",
+                 "churned_customers","total_cogs","gross_profit","total_opex",
+                 "operating_profit"}
+    avg_cols  = {"gross_margin_pct","net_margin_pct","churn_rate_pct",
+                 "mom_growth_pct","ltv_cac_ratio","cac_payback_months","runway_months"}
+
+    sc(ws, r, 1, "FY TOTAL / AVG", bold=True, bg=DARK_BLUE,
+       color=WHITE, size=10)
+    for ci, (_, col_name, fmt, __) in enumerate(COL_DEF[1:], 2):
+        try:
+            if col_name in sum_cols:
+                val = df[col_name].sum()
+                if col_name in ("new_customers","churned_customers"):
+                    val = int(val)
+            elif col_name in avg_cols:
+                val = df[col_name].mean()
+                if fmt in (PCT_FMT, "0.0%;-0.0%"):
+                    val = val / 100.0
+            else:
+                val = df[col_name].iloc[-1]   # last value for stock metrics
+        except:
+            val = 0
+        sc(ws, r, ci, val, bold=True, bg=LIGHT_BLUE,
+           align="center", border=True,
+           num_format=fmt if fmt != PCT_FMT else "0.0%;-0.0%")
+    rh(ws, r, 26)
+
+    # Column widths
+    for ci, (_, __, ___, w) in enumerate(COL_DEF, 1):
+        cw(ws, ci, w)
+
+
+# ═══════════════════════════════════════════════════════════════
+# TAB 3 — FY SUMMARY KPIs
+# ═══════════════════════════════════════════════════════════════
+
+def build_fy_summary(wb: Workbook, kpi_s: pd.Series):
+    ws = wb.create_sheet("FY Summary")
+    ws.sheet_view.showGridLines = False
+
+    rh(ws, 1, 44)
+    mc(ws, 1, 1, 1, 8,
+       value=f"{COMPANY}  |  FY KPI Summary",
+       bold=True, size=14, bg=DARK_BLUE, color=WHITE)
+    rh(ws, 2, 6)
+
+    sections = [
+        ("REVENUE", [
+            ("Total Revenue",               "total_revenue",           NUM_FMT,  True,  0,    0),
+            ("Total Paid Revenue",          "total_paid_revenue",      NUM_FMT,  True,  0,    0),
+            ("Total Partial Revenue",       "total_partial_revenue",   NUM_FMT,  False, 0,    0),
+            ("Total Pending Revenue",       "total_pending_revenue",   NUM_FMT,  False, 0,    0),
+        ]),
+        ("MRR / ARR", [
+            ("Final Net MRR",               "final_net_mrr",           NUM_FMT,  True,  0,    0),
+            ("Final ARR",                   "final_arr",               NUM_FMT,  True,  0,    0),
+        ]),
+        ("PROFITABILITY", [
+            ("Total COGS",                  "total_cogs",              NUM_FMT,  False, 0,    0),
+            ("Total OPEX",                  "total_opex",              NUM_FMT,  False, 0,    0),
+            ("Total Gross Profit",          "total_gross_profit",      NUM_FMT,  True,  0,    0),
+            ("Total Operating Profit",      "total_operating_profit",  NUM_FMT,  True,  0,    0),
+            ("Avg Gross Margin %",          "avg_gross_margin_pct",    "0.00%",  True,  50,   30),
+            ("Avg Net Margin %",            "avg_net_margin_pct",      "0.00%",  True,  10,   0),
+        ]),
+        ("CUSTOMERS", [
+            ("Final Active Customers",      "final_end_customers",     INT_FMT,  True,  0,    0),
+            ("Total New Customers",         "total_new_customers",     INT_FMT,  True,  0,    0),
+            ("Total Churned Customers",     "total_churned_customers", INT_FMT,  False, 0,    0),
+            ("Avg Monthly Churn Rate %",    "avg_monthly_churn_rate_pct", "0.00%", False, 5, 10),
+            ("Avg Annual Churn Rate %",     "avg_annual_churn_rate_pct",  "0.00%", False, 30, 50),
+        ]),
+        ("UNIT ECONOMICS", [
+            ("Avg LTV",                     "avg_ltv",                 NUM_FMT,  True,  0,    0),
+            ("Avg CAC",                     "avg_cac",                 NUM_FMT,  False, 0,    0),
+            ("Avg LTV : CAC Ratio",         "avg_ltv_cac_ratio",       "0.00x",  True,  3,    1),
+            ("CAC Payback (months)",        "avg_cac_payback_months",  "0.0",    False, 18,   36),
+        ]),
+        ("GROWTH", [
+            ("Avg MoM Revenue Growth %",    "avg_mom_growth_pct",      "0.00%",  True,  5,    0),
+        ]),
+    ]
+
+    section_colors = {
+        "REVENUE":        MID_BLUE,
+        "MRR / ARR":      ACCENT_TEAL,
+        "PROFITABILITY":  "6A1B9A",
+        "CUSTOMERS":      GREEN_BG,
+        "UNIT ECONOMICS": "E65100",
+        "GROWTH":         DARK_GRAY,
+    }
+
+    r = 3
+    # Header row
+    rh(ws, r, 26)
+    for ci, h in enumerate(["KPI", "Value", "Health"], 1):
+        sc(ws, r, ci, h, bold=True, bg=DARK_BLUE, color=WHITE,
+           align="center", border=True, size=11)
+    r += 1
+
+    for sec_name, items in sections:
+        r = _section_header(ws, r, 1, 3, sec_name,
+                            bg=section_colors.get(sec_name, MID_BLUE),
+                            size=10, height=24)
+        for i, (label, key, fmt, good_high, warn_t, bad_t) in enumerate(items):
+            raw_val  = kpi_s.get(key, 0)
+            try:    raw_val = float(raw_val)
+            except: raw_val = 0.0
+
+            bg = GRAY if i % 2 == 0 else WHITE
+
+            # Format display value
+            if "%" in fmt or fmt == "0.00%":
+                disp = raw_val / 100.0   # store as fraction for Excel pct fmt
+                h_bg = flag_color(raw_val, good_high,
+                                  warn_thresh=warn_t if warn_t else None,
+                                  bad_thresh=bad_t   if bad_t  else None)
+            elif "x" in fmt:
+                disp = raw_val
+                h_bg = flag_color(raw_val, good_high,
+                                  warn_thresh=warn_t if warn_t else None,
+                                  bad_thresh=bad_t   if bad_t  else None)
+            else:
+                disp = raw_val
+                h_bg = bg  # neutral for plain numbers
+
+            sc(ws, r, 1, label, bg=bg, bold=False, border=True, size=10)
+            sc(ws, r, 2, disp,  bg=bg, align="center", border=True,
+               num_format=fmt, bold=True, size=10)
+            sc(ws, r, 3, "",    bg=h_bg, align="center", border=True)
+            rh(ws, r, 22)
+            r += 1
+
+    # Note row
+    rh(ws, r, 6); r += 1
+    sc(ws, r, 1,
+       "Note: Color coding — Green = Good | Amber = Watch | Red = Action Needed",
+       italic=True, size=9, color="555555")
+    rh(ws, r, 18)
+
+    cw(ws, 1, 35); cw(ws, 2, 20); cw(ws, 3, 18)
+
+
+# ═══════════════════════════════════════════════════════════════
+# TAB 4 — REVENUE ANALYSIS
+# ═══════════════════════════════════════════════════════════════
+
+def build_revenue_analysis(wb: Workbook, df: pd.DataFrame):
+    ws = wb.create_sheet("Revenue Analysis")
+    ws.sheet_view.showGridLines = False
+
+    rh(ws, 1, 44)
+    mc(ws, 1, 1, 1, 10,
+       value=f"{COMPANY}  |  Revenue Analysis",
+       bold=True, size=14, bg=DARK_BLUE, color=WHITE)
+    rh(ws, 2, 6)
+
+    rev_cols = [
+        ("Month",                   "month",            "@"),
+        (f"Total Revenue ({CUR})",     "total_revenue",    NUM_FMT),
+        (f"Paid ({CUR})",              "paid_revenue",     NUM_FMT),
+        (f"Partial ({CUR})",           "partial_revenue",  NUM_FMT),
+        (f"Pending ({CUR})",           "not_paid_revenue", NUM_FMT),
+        (f"Net MRR ({CUR})",           "net_mrr",          NUM_FMT),
+        (f"ARR ({CUR})",               "arr",              NUM_FMT),
+        (f"New MRR ({CUR})",           "new_mrr",          NUM_FMT),
+        (f"Churned MRR ({CUR})",       "churned_mrr",      NUM_FMT),
+        ("MoM Growth %",            "mom_growth_pct",   "0.0%;-0.0%"),
+    ]
+
+    r = 3
+    rh(ws, r, 22)
+    _section_header(ws, r, 1, len(rev_cols),
+                    "MONTHLY REVENUE BREAKDOWN", bg=MID_BLUE, size=10)
+    r += 1
+
+    for ci, (h, _, __) in enumerate(rev_cols, 1):
+        sc(ws, r, ci, h, bold=True, bg=LIGHT_BLUE, color=DARK_BLUE,
+           align="center", border=True, size=9, wrap=True)
+    rh(ws, r, 28); r += 1
+
+    # Data
+    for ri, row_data in df.iterrows():
+        bg = GRAY if ri % 2 == 0 else WHITE
+        for ci, (_, col_name, fmt) in enumerate(rev_cols, 1):
+            val = row_data.get(col_name, 0)
+            if col_name == "month":
+                sc(ws, r, ci, str(val), bg=bg, bold=True, border=True)
+            elif fmt == "0.0%;-0.0%":
+                try: val = float(val) / 100.0
+                except: val = 0.0
+                cell_bg = flag_color(val*100, True, 5, 0)
+                sc(ws, r, ci, val, bg=cell_bg, align="center", border=True, num_format=fmt)
+            else:
+                try: val = float(val) if val not in ("", None) else 0.0
+                except: val = 0.0
+                sc(ws, r, ci, val, bg=bg, align="center", border=True, num_format=fmt)
+        rh(ws, r, 20); r += 1
+
+    # FY totals
+    rh(ws, r, 6); r += 1
+    sc(ws, r, 1, "FY TOTAL", bold=True, bg=DARK_BLUE, color=WHITE, size=10)
+    sum_set = {"total_revenue","paid_revenue","partial_revenue",
+               "not_paid_revenue","net_mrr","arr","new_mrr","churned_mrr"}
+    for ci, (_, col_name, fmt) in enumerate(rev_cols[1:], 2):
+        try:
+            if col_name in sum_set:
+                val = df[col_name].sum()
+            elif col_name == "mom_growth_pct":
+                val = df[col_name].mean() / 100.0
+            else:
+                val = df[col_name].iloc[-1]
+        except: val = 0
+        sc(ws, r, ci, val, bold=True, bg=LIGHT_BLUE,
+           align="center", border=True, num_format=fmt)
+    rh(ws, r, 26)
+
+    # Column widths
+    widths = [13,16,14,14,14,14,14,14,14,13]
+    for ci, w in enumerate(widths, 1):
+        cw(ws, ci, w)
+
+
+# ═══════════════════════════════════════════════════════════════
+# TAB 5 — UNIT ECONOMICS
+# ═══════════════════════════════════════════════════════════════
+
+def build_unit_economics(wb: Workbook, df: pd.DataFrame, kpi_s: pd.Series):
+    ws = wb.create_sheet("Unit Economics")
+    ws.sheet_view.showGridLines = False
+
+    rh(ws, 1, 44)
+    mc(ws, 1, 1, 1, 10,
+       value=f"{COMPANY}  |  Unit Economics",
+       bold=True, size=14, bg=DARK_BLUE, color=WHITE)
+    rh(ws, 2, 6)
+
+    # Monthly LTV / CAC / Payback table
+    r = 3
+    rh(ws, r, 22)
+    mc(ws, r, 1, r, 7,
+       value="MONTHLY UNIT ECONOMICS",
+       bold=True, size=10, bg=MID_BLUE, color=WHITE, align="left")
+    r += 1
+
+    ue_cols = [
+        ("Month",               "month",              "@"),
+        ("End Customers",       "end_customers",      INT_FMT),
+        (f"Net MRR ({CUR})",       "net_mrr",            NUM_FMT),
+        (f"LTV ({CUR})",           "ltv",                NUM_FMT),
+        (f"CAC ({CUR})",           "cac",                NUM_FMT),
+        ("LTV : CAC",           "ltv_cac_ratio",      RATIO_FMT),
+        ("CAC Payback (mo)",    "cac_payback_months", "0.0"),
+    ]
+    for ci, (h, _, __) in enumerate(ue_cols, 1):
+        sc(ws, r, ci, h, bold=True, bg=LIGHT_BLUE, color=DARK_BLUE,
+           align="center", border=True, size=9)
+    rh(ws, r, 22); r += 1
+
+    for ri, row_data in df.iterrows():
+        bg = GRAY if ri % 2 == 0 else WHITE
+        for ci, (_, col_name, fmt) in enumerate(ue_cols, 1):
+            val = row_data.get(col_name, 0)
+            if col_name == "month":
+                sc(ws, r, ci, str(val), bg=bg, bold=True, border=True)
+            elif col_name in ("end_customers",):
+                try: val = int(float(val))
+                except: val = 0
+                sc(ws, r, ci, val, bg=bg, align="center", border=True, num_format=INT_FMT)
+            elif col_name == "ltv_cac_ratio":
+                try: val = float(val)
+                except: val = 0.0
+                cell_bg = flag_color(val, True, 3, 1)
+                sc(ws, r, ci, val, bg=cell_bg, align="center", border=True, num_format=RATIO_FMT)
+            else:
+                try: val = float(val) if val not in ("",None) else 0.0
+                except: val = 0.0
+                sc(ws, r, ci, val, bg=bg, align="center", border=True, num_format=fmt)
+        rh(ws, r, 20); r += 1
+
+    # FY summary box
+    rh(ws, r, 10); r += 1
+    rh(ws, r, 22)
+    mc(ws, r, 1, r, 7, value="FY UNIT ECONOMICS SUMMARY",
+       bold=True, size=10, bg="E65100", color=WHITE, align="left")
+    r += 1
+
+    fy_ue = [
+        ("Avg LTV",             kpi_s.get("avg_ltv", 0),              NUM_FMT,  True,  0,  0),
+        ("Avg CAC",             kpi_s.get("avg_cac", 0),              NUM_FMT,  False, 0,  0),
+        ("LTV : CAC Ratio",     kpi_s.get("avg_ltv_cac_ratio", 0),    "0.00x",  True,  3,  1),
+        ("CAC Payback (months)",kpi_s.get("avg_cac_payback_months",0),"0.0",    False, 18, 36),
+    ]
+    for i, (label, val, fmt, good_high, warn_t, bad_t) in enumerate(fy_ue):
+        bg = GRAY if i % 2 == 0 else WHITE
+        try: val = float(val)
+        except: val = 0.0
+        h_bg = flag_color(val, good_high,
+                          warn_thresh=warn_t if warn_t else None,
+                          bad_thresh=bad_t   if bad_t  else None)
+        if "x" in fmt:
+            disp = val
+        elif "%" in fmt:
+            disp = val / 100.0
+        else:
+            disp = val
+        sc(ws, r, 1, label, bg=bg, border=True, size=10)
+        sc(ws, r, 2, disp,  bg=h_bg, align="center", border=True,
+           num_format=fmt, bold=True, size=11)
+        rh(ws, r, 22); r += 1
+
+    for ci, w in enumerate([14,14,16,14,14,12,14], 1):
+        cw(ws, ci, w)
+
+
+# ═══════════════════════════════════════════════════════════════
+# TAB 6 — CUSTOMER METRICS
+# ═══════════════════════════════════════════════════════════════
+
+def build_customer_metrics(wb: Workbook, df: pd.DataFrame, kpi_s: pd.Series):
+    ws = wb.create_sheet("Customer Metrics")
+    ws.sheet_view.showGridLines = False
+
+    rh(ws, 1, 44)
+    mc(ws, 1, 1, 1, 8,
+       value=f"{COMPANY}  |  Customer Metrics",
+       bold=True, size=14, bg=DARK_BLUE, color=WHITE)
+    rh(ws, 2, 6)
+
+    cust_cols = [
+        ("Month",               "month",              "@"),
+        ("Beg Customers",       "beg_customers",      INT_FMT),
+        ("New Customers",       "new_customers",       INT_FMT),
+        ("Churned Customers",   "churned_customers",  INT_FMT),
+        ("End Customers",       "end_customers",      INT_FMT),
+        ("Churn Rate %",        "churn_rate_pct",     "0.0%;-0.0%"),
+    ]
+
+    r = 3
+    rh(ws, r, 22)
+    mc(ws, r, 1, r, len(cust_cols),
+       value="MONTHLY CUSTOMER MOVEMENT",
+       bold=True, size=10, bg=GREEN_BG, color=WHITE, align="left")
+    r += 1
+
+    for ci, (h, _, __) in enumerate(cust_cols, 1):
+        sc(ws, r, ci, h, bold=True, bg=LIGHT_GREEN, color="1B2A4A",
+           align="center", border=True, size=9)
+    rh(ws, r, 22); r += 1
+
+    for ri, row_data in df.iterrows():
+        bg = GRAY if ri % 2 == 0 else WHITE
+        for ci, (_, col_name, fmt) in enumerate(cust_cols, 1):
+            val = row_data.get(col_name, 0)
+            if col_name == "month":
+                sc(ws, r, ci, str(val), bg=bg, bold=True, border=True)
+            elif fmt == "0.0%;-0.0%":
+                try: val = float(val) / 100.0
+                except: val = 0.0
+                cell_bg = flag_color(val*100, False, 5, 10)
+                sc(ws, r, ci, val, bg=cell_bg, align="center", border=True, num_format=fmt)
+            else:
+                try: val = int(float(val))
+                except: val = 0
+                # Color new vs churned
+                if col_name == "new_customers":
+                    cell_bg = LIGHT_GREEN
+                elif col_name == "churned_customers":
+                    cell_bg = LIGHT_RED if val > 0 else bg
+                else:
+                    cell_bg = bg
+                sc(ws, r, ci, val, bg=cell_bg, align="center", border=True, num_format=fmt)
+        rh(ws, r, 20); r += 1
+
+    # FY customer summary
+    rh(ws, r, 10); r += 1
+    rh(ws, r, 22)
+    mc(ws, r, 1, r, len(cust_cols), value="FY CUSTOMER SUMMARY",
+       bold=True, size=10, bg=GREEN_BG, color=WHITE, align="left")
+    r += 1
+
+    fy_custs = [
+        ("Total New Customers",        kpi_s.get("total_new_customers",   0),   INT_FMT),
+        ("Total Churned Customers",    kpi_s.get("total_churned_customers",0),   INT_FMT),
+        ("Final Active Customers",     kpi_s.get("final_end_customers",   0),   INT_FMT),
+        ("Avg Monthly Churn Rate %",   kpi_s.get("avg_monthly_churn_rate_pct",0),"0.00%"),
+        ("Avg Annual Churn Rate %",    kpi_s.get("avg_annual_churn_rate_pct", 0),"0.00%"),
+    ]
+    for i, (label, val, fmt) in enumerate(fy_custs):
+        bg = GRAY if i % 2 == 0 else WHITE
+        try: val = float(val)
+        except: val = 0.0
+        if "%" in fmt:
+            disp = val / 100.0
+        elif fmt == INT_FMT:
+            disp = int(val)
+        else:
+            disp = val
+        sc(ws, r, 1, label, bg=bg, border=True, size=10)
+        sc(ws, r, 2, disp,  bg=bg, align="center", border=True,
+           num_format=fmt, bold=True, size=10)
+        rh(ws, r, 22); r += 1
+
+    for ci, w in enumerate([14,15,15,15,14,14], 1):
+        cw(ws, ci, w)
+
+
+# ═══════════════════════════════════════════════════════════════
+# TAB 7 — P&L STATEMENT
+# ═══════════════════════════════════════════════════════════════
+
+def build_pl(wb: Workbook, df: pd.DataFrame):
     ws = wb.create_sheet("P&L Statement")
     ws.sheet_view.showGridLines = False
 
-    # Title
-    row_height(ws, 1, 40)
-    merge_cell(ws, 1, 1, 1, 8,
-               value=f"{summary['company']}  |  Profit & Loss Statement",
-               bold=True, size=14, bg=DARK_BLUE, color=WHITE)
+    rh(ws, 1, 44)
+    mc(ws, 1, 1, 1, 14,
+       value=f"{COMPANY}  |  Profit & Loss Statement",
+       bold=True, size=14, bg=DARK_BLUE, color=WHITE)
+    rh(ws, 2, 6)
 
-    # Headers
-    row_height(ws, 2, 8)
-    row_height(ws, 3, 25)
+    months = df["month"].astype(str).tolist()
 
-    df_rev = df_revenue.copy()
-    df_rev["month"] = pd.to_datetime(df_rev["month"], errors="coerce")
-    df_rev = df_rev.sort_values("month")
-
-    months = df_rev["month"].dt.strftime("%b %Y").tolist()[-6:]
-
-    set_cell(ws, 3, 1, "Line Item", bold=True,
-             bg=DARK_BLUE, color=WHITE, size=11)
+    # Header
+    r = 3; rh(ws, r, 26)
+    sc(ws, r, 1, "LINE ITEM", bold=True, bg=DARK_BLUE, color=WHITE, size=11)
     for i, m in enumerate(months, 2):
-        set_cell(ws, 3, i, m, bold=True,
-                 bg=DARK_BLUE, color=WHITE,
-                 size=10, align="center")
-
-    # Revenue section
-    r = 4
-    merge_cell(ws, r, 1, r, len(months)+1,
-               value="REVENUE", bold=True, size=11,
-               bg=MID_BLUE, color=WHITE, align="left")
-    row_height(ws, r, 25)
+        sc(ws, r, i, m, bold=True, bg=DARK_BLUE, color=WHITE,
+           align="center", border=True, size=9)
+    sc(ws, r, len(months)+2, "FY TOTAL", bold=True, bg=DARK_BLUE,
+       color=WHITE, align="center", size=10)
     r += 1
 
-    rev_rows = [
-        ("New MRR",          "new_mrr"),
-        ("Churned MRR",      "churned_mrr"),
-        ("Net MRR",          "net_mrr"),
-        ("Professional Svcs","professional_services"),
-        ("Total Revenue",    "total_revenue"),
+    pl_sections = [
+        ("REVENUE", [
+            ("Total Revenue",       "total_revenue",    False),
+            ("  Paid Revenue",      "paid_revenue",     False),
+            ("  Partial Revenue",   "partial_revenue",  False),
+            ("  Pending Revenue",   "not_paid_revenue", False),
+        ], MID_BLUE),
+        ("COST OF GOODS SOLD (COGS)", [
+            ("Total COGS",          "total_cogs",       True),
+        ], "6A1B9A"),
+        ("GROSS PROFIT", [
+            ("Gross Profit",        "gross_profit",     True),
+            ("Gross Margin %",      "gross_margin_pct", False),
+        ], ACCENT_TEAL),
+        ("OPERATING EXPENSES (OPEX)", [
+            ("Total OPEX",          "total_opex",       True),
+        ], "E65100"),
+        ("OPERATING PROFIT", [
+            ("Operating Profit",    "operating_profit", True),
+            ("Net Margin %",        "net_margin_pct",   False),
+        ], GREEN_BG),
     ]
 
-    for label, col_name in rev_rows:
-        is_total = label == "Total Revenue"
-        bg = LIGHT_BLUE if is_total else (GRAY if r%2==0 else WHITE)
-        set_cell(ws, r, 1, label,
-                 bold=is_total, bg=bg, border=True)
-
-        last_6 = df_rev.tail(6)
-        for i, (_, row_data) in enumerate(last_6.iterrows(), 2):
-            if col_name in df_rev.columns:
-                val = pd.to_numeric(row_data.get(col_name, 0),
-                                    errors="coerce")
-                val = 0 if pd.isna(val) else val
-            else:
-                val = 0
-            set_cell(ws, r, i, round(val,2),
-                     bold=is_total, bg=bg,
-                     align="center", border=True,
-                     num_format='$#,##0')
-        row_height(ws, r, 20)
+    for sec_label, items, sec_color in pl_sections:
+        rh(ws, r, 22)
+        mc(ws, r, 1, r, len(months)+2, value=sec_label,
+           bold=True, size=9, bg=sec_color, color=WHITE, align="left")
         r += 1
 
-    # Expenses section
-    r += 1
-    merge_cell(ws, r, 1, r, len(months)+1,
-               value="EXPENSES", bold=True, size=11,
-               bg=MID_BLUE, color=WHITE, align="left")
-    row_height(ws, r, 25)
-    r += 1
+        for label, col_name, is_subtotal in items:
+            is_pct = "pct" in col_name
+            bg = LIGHT_BLUE if is_subtotal and not is_pct else (GRAY if r % 2 == 0 else WHITE)
 
-    df_exp = df_expenses.copy()
-    df_exp["month"]  = pd.to_datetime(df_exp["month"], errors="coerce")
-    df_exp["amount"] = pd.to_numeric(df_exp["amount"], errors="coerce")
+            sc(ws, r, 1, label, bg=bg, bold=is_subtotal,
+               border=True, size=10)
 
-    last_6_months = df_rev["month"].tail(6).tolist()
+            fy_total = 0.0
+            for i, (_, row_data) in enumerate(df.iterrows(), 2):
+                val = row_data.get(col_name, 0)
+                try:    val = float(val)
+                except: val = 0.0
 
-    categories = df_exp["category"].unique()
-    for cat in categories:
-        cat_data = df_exp[df_exp["category"] == cat]
-        bg = GRAY if r%2==0 else WHITE
-        set_cell(ws, r, 1, cat, bg=bg, border=True)
-        for i, month in enumerate(last_6_months, 2):
-            month_data = cat_data[
-                cat_data["month"].dt.to_period("M") ==
-                pd.Period(month, "M")
-            ]
-            val = month_data["amount"].sum()
-            set_cell(ws, r, i, round(val,2),
-                     bg=bg, align="center",
-                     border=True, num_format='$#,##0')
-        row_height(ws, r, 20)
-        r += 1
+                if is_pct:
+                    cell_val = val / 100.0
+                    fmt = "0.0%;-0.0%"
+                    if col_name == "gross_margin_pct":
+                        cell_bg = flag_color(val, True, 50, 30)
+                    else:
+                        cell_bg = flag_color(val, True, 10, 0)
+                    sc(ws, r, i, cell_val, bg=cell_bg, align="center",
+                       border=True, num_format=fmt, bold=is_subtotal)
+                else:
+                    # Negative for costs
+                    if col_name in ("total_cogs","total_opex"):
+                        disp = -abs(val)
+                    else:
+                        disp = val
+                    cell_bg = (LIGHT_RED if col_name in ("total_cogs","total_opex") and val > 0
+                               else (LIGHT_GREEN if col_name in ("gross_profit","operating_profit") and val > 0
+                                     else bg))
+                    sc(ws, r, i, disp, bg=cell_bg, align="center",
+                       border=True, num_format=NUM_FMT, bold=is_subtotal)
+                    fy_total += disp
 
-    # Total Expenses row
-    r += 1
-    merge_cell(ws, r, 1, r, 1,
-               value="Total Expenses", bold=True,
-               bg=LIGHT_RED, color="000000", align="left")
-    for i, month in enumerate(last_6_months, 2):
-        month_exp = df_exp[
-            df_exp["month"].dt.to_period("M") ==
-            pd.Period(month, "M")
-        ]["amount"].sum()
-        set_cell(ws, r, i, round(month_exp,2),
-                 bold=True, bg=LIGHT_RED,
-                 align="center", border=True,
-                 num_format='$#,##0')
-    row_height(ws, r, 22)
+            # FY total column
+            if not is_pct:
+                fy_bg = (LIGHT_GREEN if fy_total > 0 and col_name in ("gross_profit","operating_profit","total_revenue","paid_revenue")
+                         else LIGHT_RED if fy_total < 0 else LIGHT_BLUE)
+                sc(ws, r, len(months)+2, fy_total, bold=True,
+                   bg=fy_bg, align="center", border=True, num_format=NUM_FMT)
+            rh(ws, r, 20); r += 1
 
-    # Column widths
-    col_width(ws, 1, 24)
-    for c in range(2, len(months)+2):
-        col_width(ws, c, 14)
+    cw(ws, 1, 28)
+    for c in range(2, len(months)+3):
+        cw(ws, c, 14)
 
 
-# ═════════════════════════════════════════════════════════════
-# TAB 3 — CUSTOMER ANALYSIS
-# ═════════════════════════════════════════════════════════════
+# ═══════════════════════════════════════════════════════════════
+# TAB 8 — CASH FLOW
+# ═══════════════════════════════════════════════════════════════
 
-def build_customers(wb, summary, df_customers):
-    ws = wb.create_sheet("Customer Analysis")
-    ws.sheet_view.showGridLines = False
-
-    row_height(ws, 1, 40)
-    merge_cell(ws, 1, 1, 1, 8,
-               value=f"{summary['company']}  |  Customer Analysis",
-               bold=True, size=14, bg=DARK_BLUE, color=WHITE)
-
-    # ── Status breakdown ──────────────────────────────────────
-    r = 3
-    merge_cell(ws, r, 1, r, 4,
-               value="CUSTOMER STATUS", bold=True,
-               size=11, bg=MID_BLUE, color=WHITE)
-    row_height(ws, r, 25)
-    r += 1
-
-    for h, c in zip(["Status","Count","% of Total"], range(1,4)):
-        set_cell(ws, r, c, h, bold=True,
-                 bg=LIGHT_BLUE, color=DARK_BLUE,
-                 align="center", border=True)
-    row_height(ws, r, 22)
-    r += 1
-
-    total = sum(summary['status_counts'].values())
-    for i, (status, count) in enumerate(
-            summary['status_counts'].items()):
-        bg = GRAY if i%2==0 else WHITE
-        pct = count/total*100 if total else 0
-        set_cell(ws, r, 1, status,      bg=bg, border=True)
-        set_cell(ws, r, 2, count,       bg=bg, align="center", border=True)
-        set_cell(ws, r, 3, round(pct,1),bg=bg, align="center",
-                 border=True, num_format='0.0"%"')
-        row_height(ws, r, 20)
-        r += 1
-
-    # ── Plan breakdown ────────────────────────────────────────
-    r += 2
-    merge_cell(ws, r, 1, r, 6,
-               value="PLAN ANALYSIS", bold=True,
-               size=11, bg=MID_BLUE, color=WHITE)
-    row_height(ws, r, 25)
-    r += 1
-
-    hdrs = ["Plan","Active","Churned",
-            "Churn Rate","Avg MRR","Avg LTV"]
-    for i, h in enumerate(hdrs, 1):
-        set_cell(ws, r, i, h, bold=True,
-                 bg=LIGHT_BLUE, color=DARK_BLUE,
-                 align="center", border=True)
-    row_height(ws, r, 22)
-    r += 1
-
-    df_c = df_customers.copy()
-    df_c["mrr"] = pd.to_numeric(df_c["mrr"], errors="coerce")
-    df_c["ltv"] = pd.to_numeric(df_c["ltv"], errors="coerce") \
-                  if "ltv" in df_c.columns else df_c["mrr"] * 12
-
-    for i, (plan, grp) in enumerate(df_c.groupby("plan")):
-        bg = GRAY if i%2==0 else WHITE
-        active_n  = (grp["status"]=="Active").sum()
-        churned_n = (grp["status"]=="Churned").sum()
-        total_n   = active_n + churned_n
-        churn_pct = churned_n/total_n*100 if total_n else 0
-        avg_mrr   = grp[grp["status"]=="Active"]["mrr"].mean()
-        avg_ltv   = grp["ltv"].mean() if "ltv" in grp.columns else 0
-
-        vals = [plan, active_n, churned_n,
-                round(churn_pct,1),
-                round(avg_mrr,0) if not pd.isna(avg_mrr) else 0,
-                round(avg_ltv,0) if not pd.isna(avg_ltv) else 0]
-        fmts = [None,None,None,'0.0"%"','$#,##0','$#,##0']
-
-        for ci, (v, f) in enumerate(zip(vals,fmts), 1):
-            set_cell(ws, r, ci, v, bg=bg,
-                     align="center" if ci>1 else "left",
-                     border=True, num_format=f)
-        row_height(ws, r, 20)
-        r += 1
-
-    # ── Top countries ─────────────────────────────────────────
-    r += 2
-    merge_cell(ws, r, 1, r, 4,
-               value="TOP COUNTRIES", bold=True,
-               size=11, bg=MID_BLUE, color=WHITE)
-    row_height(ws, r, 25)
-    r += 1
-
-    for h, c in zip(["Country","Customers","% of Total"],
-                    range(1,4)):
-        set_cell(ws, r, c, h, bold=True,
-                 bg=LIGHT_BLUE, color=DARK_BLUE,
-                 align="center", border=True)
-    row_height(ws, r, 22)
-    r += 1
-
-    total_c = sum(summary['country_counts'].values())
-    for i, (country, count) in enumerate(
-            summary['country_counts'].items()):
-        bg = GRAY if i%2==0 else WHITE
-        pct = count/total_c*100 if total_c else 0
-        set_cell(ws, r, 1, country,     bg=bg, border=True)
-        set_cell(ws, r, 2, count,       bg=bg, align="center", border=True)
-        set_cell(ws, r, 3, round(pct,1),bg=bg, align="center",
-                 border=True, num_format='0.0"%"')
-        row_height(ws, r, 20)
-        r += 1
-
-    for c, w in [(1,20),(2,14),(3,14),(4,14),(5,14),(6,14)]:
-        col_width(ws, c, w)
-
-
-# ═════════════════════════════════════════════════════════════
-# TAB 4 — CASH FLOW
-# ═════════════════════════════════════════════════════════════
-
-def build_cashflow(wb, summary, df_cashflow):
+def build_cashflow(wb: Workbook, df: pd.DataFrame):
     ws = wb.create_sheet("Cash Flow")
     ws.sheet_view.showGridLines = False
 
-    row_height(ws, 1, 40)
-    merge_cell(ws, 1, 1, 1, 8,
-               value=f"{summary['company']}  |  Cash Flow Statement",
-               bold=True, size=14, bg=DARK_BLUE, color=WHITE)
+    rh(ws, 1, 44)
+    mc(ws, 1, 1, 1, 14,
+       value=f"{COMPANY}  |  Cash Flow Statement",
+       bold=True, size=14, bg=DARK_BLUE, color=WHITE)
+    rh(ws, 2, 6)
 
-    df_cf = df_cashflow.copy()
-    df_cf["month"] = pd.to_datetime(df_cf["month"], errors="coerce")
-    df_cf = df_cf.sort_values("month").reset_index(drop=True)
+    months = df["month"].astype(str).tolist()
 
-    num_cols = ["cash_inflow_operations","cash_inflow_investing",
-                "cash_outflow_operations","cash_outflow_investing",
-                "net_cash_flow","closing_cash_balance"]
-    for c in num_cols:
-        if c in df_cf.columns:
-            df_cf[c] = pd.to_numeric(df_cf[c], errors="coerce")
+    r = 3; rh(ws, r, 26)
+    sc(ws, r, 1, "LINE ITEM", bold=True, bg=DARK_BLUE, color=WHITE, size=11)
+    for i, m in enumerate(months, 2):
+        sc(ws, r, i, m, bold=True, bg=DARK_BLUE, color=WHITE,
+           align="center", border=True, size=9)
+    sc(ws, r, len(months)+2, "FY TOTAL", bold=True, bg=DARK_BLUE,
+       color=WHITE, align="center", size=10)
+    r += 1
 
-    # Headers
-    r = 3
-    row_height(ws, r, 25)
-    set_cell(ws, r, 1, "Line Item", bold=True,
-             bg=DARK_BLUE, color=WHITE, size=11)
-    for i, row_data in df_cf.iterrows():
-        m = row_data["month"].strftime("%b %Y") \
-            if pd.notna(row_data["month"]) else f"Month {i+1}"
-        set_cell(ws, r, i+2, m, bold=True,
-                 bg=DARK_BLUE, color=WHITE,
-                 size=9, align="center")
-
-    rows_def = [
-        ("Cash Inflow — Operations",  "cash_inflow_operations",  False),
-        ("Cash Inflow — Investing",   "cash_inflow_investing",   False),
-        ("Cash Outflow — Operations", "cash_outflow_operations", False),
-        ("Cash Outflow — Investing",  "cash_outflow_investing",  False),
-        ("Net Cash Flow",             "net_cash_flow",           True),
-        ("Closing Cash Balance",      "closing_cash_balance",    True),
+    cf_rows = [
+        ("Net Cash Flow",       "net_mrr",             False, MID_BLUE),
+        ("Closing Cash Balance","cash_balance",         True,  ACCENT_TEAL),
+        ("Monthly Burn Rate",   "burn_rate",            False, RED_BG),
+        ("Runway (months)",     "runway_months",        True,  GREEN_BG),
     ]
 
-    section_map = {
-        "Cash Inflow — Operations":  ("INFLOWS",  MID_BLUE),
-        "Cash Outflow — Operations": ("OUTFLOWS", MID_BLUE),
-        "Net Cash Flow":             ("SUMMARY",  DARK_GRAY),
-    }
+    for label, col_name, is_total, sec_color in cf_rows:
+        rh(ws, r, 22)
+        mc(ws, r, 1, r, len(months)+2, value=label.upper(),
+           bold=True, size=9, bg=sec_color, color=WHITE, align="left")
+        r += 1
 
-    r = 4
-    last_section = ""
-    for label, col_name, is_total in rows_def:
-        if label in section_map:
-            sec_label, sec_bg = section_map[label]
-            if sec_label != last_section:
-                merge_cell(ws, r, 1, r,
-                           len(df_cf)+1,
-                           value=sec_label,
-                           bold=True, size=10,
-                           bg=sec_bg, color=WHITE,
-                           align="left")
-                row_height(ws, r, 22)
-                r += 1
-                last_section = sec_label
-
-        bg = LIGHT_BLUE if is_total else (GRAY if r%2==0 else WHITE)
-        set_cell(ws, r, 1, label,
-                 bold=is_total, bg=bg, border=True)
-
-        for i, row_data in df_cf.iterrows():
+        bg = LIGHT_BLUE if is_total else (GRAY if r % 2 == 0 else WHITE)
+        sc(ws, r, 1, label, bg=bg, bold=is_total, border=True, size=10)
+        fy_total = 0.0
+        for i, (_, row_data) in enumerate(df.iterrows(), 2):
             val = row_data.get(col_name, 0)
-            val = 0 if pd.isna(val) else val
-            # Red for negative closing balance
-            cell_bg = LIGHT_RED if (is_total and val < 0) else bg
-            set_cell(ws, r, i+2, round(val,2),
-                     bold=is_total, bg=cell_bg,
-                     align="center", border=True,
-                     num_format='$#,##0')
-        row_height(ws, r, 20)
-        r += 1
+            try:    val = float(val)
+            except: val = 0.0
+            cell_bg = (LIGHT_RED   if val < 0 and is_total else
+                       LIGHT_GREEN if val > 0 and is_total else bg)
+            if col_name == "runway_months":
+                sc(ws, r, i, val, bg=cell_bg, align="center",
+                   border=True, num_format="0.0")
+            else:
+                sc(ws, r, i, val, bg=cell_bg, align="center",
+                   border=True, num_format=NUM_FMT, bold=is_total)
+            fy_total += val
 
-    col_width(ws, 1, 26)
-    for c in range(2, len(df_cf)+2):
-        col_width(ws, c, 13)
+        # FY column
+        if col_name != "runway_months":
+            fy_bg = LIGHT_RED if fy_total < 0 else LIGHT_GREEN
+            sc(ws, r, len(months)+2, fy_total, bold=True,
+               bg=fy_bg, align="center", border=True, num_format=NUM_FMT)
+        rh(ws, r, 20); r += 1
 
-
-# ═════════════════════════════════════════════════════════════
-# TAB 5 — BALANCE SHEET
-# ═════════════════════════════════════════════════════════════
-
-def build_balance_sheet(wb, summary, df_bs):
-    ws = wb.create_sheet("Balance Sheet")
-    ws.sheet_view.showGridLines = False
-
-    row_height(ws, 1, 40)
-    merge_cell(ws, 1, 1, 1, 6,
-               value=f"{summary['company']}  |  Balance Sheet",
-               bold=True, size=14, bg=DARK_BLUE, color=WHITE)
-
-    df_b = df_bs.copy()
-    df_b["quarter"] = pd.to_datetime(df_b["quarter"], errors="coerce")
-    df_b["amount"]  = pd.to_numeric(df_b["amount"],   errors="coerce")
-
-    quarters = sorted(df_b["quarter"].dropna().unique())
-    q_labels = [f"Q{pd.Timestamp(q).quarter} {pd.Timestamp(q).year}" 
-            for q in quarters]
-
-    # Headers
-    r = 3
-    row_height(ws, r, 25)
-    set_cell(ws, r, 1, "Category", bold=True,
-             bg=DARK_BLUE, color=WHITE, size=11)
-    for i, ql in enumerate(q_labels, 2):
-        set_cell(ws, r, i, ql, bold=True,
-                 bg=DARK_BLUE, color=WHITE,
-                 size=10, align="center")
-
-    sections = [
-        ("ASSETS",      "Asset",     LIGHT_GREEN, GREEN),
-        ("LIABILITIES", "Liability", LIGHT_RED,   RED),
-        ("EQUITY",      "Equity",    LIGHT_BLUE,  MID_BLUE),
-    ]
-
-    r = 4
-    for sec_label, type_val, light_bg, hdr_bg in sections:
-        # Section header
-        merge_cell(ws, r, 1, r, len(quarters)+1,
-                   value=sec_label, bold=True, size=11,
-                   bg=hdr_bg, color=WHITE, align="left")
-        row_height(ws, r, 25)
-        r += 1
-
-        sec_df = df_b[df_b["type"] == type_val]
-        cats   = sec_df["category"].unique()
-
-        for i, cat in enumerate(cats):
-            bg = light_bg if i%2==0 else WHITE
-            set_cell(ws, r, 1, cat, bg=bg, border=True)
-
-            for j, q in enumerate(quarters, 2):
-                val = sec_df[
-                    (sec_df["category"]==cat) &
-                    (sec_df["quarter"]==q)
-                ]["amount"].sum()
-                set_cell(ws, r, j, round(val,2),
-                         bg=bg, align="center",
-                         border=True, num_format='$#,##0')
-            row_height(ws, r, 20)
-            r += 1
-
-        # Total row
-        set_cell(ws, r, 1, f"Total {sec_label.title()}",
-                 bold=True, bg=light_bg, border=True)
-        for j, q in enumerate(quarters, 2):
-            total = sec_df[sec_df["quarter"]==q]["amount"].sum()
-            set_cell(ws, r, j, round(total,2),
-                     bold=True, bg=light_bg,
-                     align="center", border=True,
-                     num_format='$#,##0')
-        row_height(ws, r, 22)
-        r += 2
-
-    col_width(ws, 1, 24)
-    for c in range(2, len(quarters)+2):
-        col_width(ws, c, 15)
+    cw(ws, 1, 28)
+    for c in range(2, len(months)+3):
+        cw(ws, c, 14)
 
 
-# ═════════════════════════════════════════════════════════════
-# MAIN
-# ═════════════════════════════════════════════════════════════
+# ═══════════════════════════════════════════════════════════════
+# MAIN — ENTRY POINT
+# ═══════════════════════════════════════════════════════════════
 
-def build_excel_report(summary, df_customers,
-                       df_revenue, df_expenses,
-                       df_cashflow, df_balance_sheet):
+def build_excel_report(df_monthly: pd.DataFrame, df_summary: pd.DataFrame,
+                       output_path: str = None):
+    """
+    Main function.
+    df_monthly  — kpi_monthly.csv se loaded DataFrame
+    df_summary  — kpi_summary.csv se loaded DataFrame
+    """
+    # Summary ko Series mein convert karo (single row expected)
+    if df_summary.empty:
+        kpi_s = pd.Series(dtype=float)
+    else:
+        kpi_s = df_summary.iloc[0]
 
-    print("\n  Building Excel Report...")
     wb = Workbook()
 
-    build_dashboard(wb, summary)
-    build_pl(wb, summary, df_revenue, df_expenses)
-    build_customers(wb, summary, df_customers)
-    build_cashflow(wb, summary, df_cashflow)
-    build_balance_sheet(wb, summary, df_balance_sheet)
+    print("  [1/8] Dashboard...")
+    build_dashboard(wb, kpi_s, df_monthly)
 
-    path = config["output"]["excel"]
-    wb.save(path)
-    print(f"  ✅ Excel saved: {path}")
+    print("  [2/8] Monthly KPIs table...")
+    build_monthly_kpi(wb, df_monthly)
+
+    print("  [3/8] FY Summary...")
+    build_fy_summary(wb, kpi_s)
+
+    print("  [4/8] Revenue Analysis...")
+    build_revenue_analysis(wb, df_monthly)
+
+    print("  [5/8] Unit Economics...")
+    build_unit_economics(wb, df_monthly, kpi_s)
+
+    print("  [6/8] Customer Metrics...")
+    build_customer_metrics(wb, df_monthly, kpi_s)
+
+    print("  [7/8] P&L Statement...")
+    build_pl(wb, df_monthly)
+
+    print("  [8/8] Cash Flow...")
+    build_cashflow(wb, df_monthly)
+
+    # Output path
+    if output_path is None:
+        out_fname = config.get("output", {}).get("excel",
+                    str(REPORT_DIR / "kpi_report.xlsx"))
+        output_path = out_fname
+
+    wb.save(output_path)
+    print(f"\n  ✅  Excel report saved: {output_path}")
+    return output_path
 
 
+# ── Standalone run ─────────────────────────────────────────────
 if __name__ == "__main__":
     import sys
-    import os
-    sys.path.insert(0, os.path.abspath(
-        os.path.join(os.path.dirname(__file__), '..')
-    ))
-    from engine.kpi import run_all as kpi_run
+    sys.path.insert(0, str(ROOT_DIR))
 
-    summary, df_customers = kpi_run()
+    monthly_path = KPI_DIR / "kpi_monthly.csv"
+    summary_path = KPI_DIR / "kpi_summary.csv"
 
-    df_revenue       = pd.read_csv("output/clean_revenue.csv")
-    df_expenses      = pd.read_csv("output/clean_expenses.csv")
-    df_cashflow      = pd.read_csv("output/clean_cash_flow.csv")
-    df_balance_sheet = pd.read_csv("output/clean_balance_sheet.csv")
+    if not monthly_path.exists():
+        print(f"❌  {monthly_path} nahi mili — pehle kpi.py chalaao")
+        sys.exit(1)
+    if not summary_path.exists():
+        print(f"❌  {summary_path} nahi mili — pehle kpi.py chalaao")
+        sys.exit(1)
 
-    build_excel_report(summary, df_customers,
-                       df_revenue, df_expenses,
-                       df_cashflow, df_balance_sheet)
+    df_monthly = pd.read_csv(monthly_path)
+    df_summary = pd.read_csv(summary_path)
+
+    print(f"\n{'='*55}")
+    print(f"  EXCEL REPORT GENERATOR")
+    print(f"  Company : {COMPANY}")
+    print(f"  Months  : {len(df_monthly)}")
+    print(f"{'='*55}\n")
+
+    build_excel_report(df_monthly, df_summary)
